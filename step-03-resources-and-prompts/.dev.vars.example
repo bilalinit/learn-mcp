@@ -1,0 +1,3 @@
+# Step 03 stores account notes in Cloudflare Workers KV (NOTES binding in wrangler.jsonc)
+# and does not use secret keys yet.
+# When later steps need local secrets, copy this file to .dev.vars (never commit .dev.vars).
