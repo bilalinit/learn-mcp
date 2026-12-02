@@ -230,7 +230,7 @@ For a milestone step, then ask a second AI to review it: open the same folder in
 - [ ] For a milestone step, a second AI reviewed the code without Claude's grades, and Claude weighed its findings.
 - [ ] You tested the live server in Claude and ChatGPT and saved the screenshots.
 - [ ] You read the whole diff, committed it by hand, tagged `step-NN-done` and pushed it to your fork.
-- [ ] What this step taught you is in `NOTES.md`, ready for the next one.
+- [ ] Your three reflection lines are in `NOTES.md`: what you learned, what was hard and how you got past it, and what you will learn next on your own ([how](take-charge-of-your-own-learning.md#after-each-step-reflect)).
 
 ## References
 

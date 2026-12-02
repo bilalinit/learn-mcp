@@ -52,6 +52,16 @@ If you took [Put AI Workers to Work: The CCAO-F Bootcamp](https://github.com/pan
 | Diagnose a failed run | Logs, traces and audit records | 16, 17 |
 | Manage an AI Worker | The tools and data it works through | every step |
 
+## Desired outcomes
+
+The book and all four Panaversity programs share four [desired outcomes](docs/desired-outcomes.md), modelled on Singapore's [Desired Outcomes of Education](https://www.moe.gov.sg/education-in-sg/desired-outcomes). You should finish as **a self-directed learner**, **a confident AI-native professional**, **a builder who contributes** and **a responsible steward of AI**. In this bootcamp, that means you can: build, secure and deploy a multi-tenant MCP server and MCP App that works in Claude and ChatGPT, and deliver it to a client. [Desired outcomes](docs/desired-outcomes.md) shows how this bootcamp builds each one, and where this bootcamp sits among the others.
+
+## Take charge of your own learning
+
+The first desired outcome is the one the others rest on: becoming a **self-directed learner**, someone who takes responsibility for their own learning, and who is curious, reflective and persevering in the lifelong pursuit of learning, driven by passion and purpose. AI tools change every few months, so the skill that lasts is teaching yourself the next one.
+
+In every step you set your own goal, make the AI explain its work instead of just doing it, find answers yourself when you are stuck, and end with three reflection lines in `NOTES.md`: what you learned, what was hard and how you got past it, and what you will learn next on your own. **[Take charge of your own learning](docs/take-charge-of-your-own-learning.md)** shows how, with a prompt for each. Hold yourself to one rule: if you can't explain what you submit, you haven't learned it yet.
+
 ## Required entrepreneurial reading
 
 Every Panaversity bootcamp asks you to read **[Sell the work, not the software](https://agentfactory.panaversity.org/from-skills-to-income/sell-the-work-not-the-software/)**, four short pages in *The AI Agent Factory*, before you graduate. It explains AI-native services firms, which do a business service with AI Workers and sell the finished work instead of software. It shows how they are changing whole industries, and how graduates of the three bootcamps can start one: which service to pick, how to price the result, a 90-day plan, a worked example of the numbers and the risks.
@@ -80,6 +90,7 @@ Each step's README opens with **🏬 Stockroom's ask**: what the client needs fr
 | Area | Choice |
 | --- | --- |
 | Language | TypeScript |
+| Schemas and validation | [Zod 4](https://zod.dev/), one schema for every tool input, output and structured result |
 | Development | Claude in a Claude project (threads) in [the Claude app](https://claude.com/download), working on your local clone; the **Code** tab of Claude Desktop as a fallback |
 | Git and GitHub | GitHub Desktop: you review, commit and push, never Claude |
 | Hosting | Cloudflare (Workers) |
@@ -99,8 +110,9 @@ Each step's README opens with **🏬 Stockroom's ask**: what the client needs fr
 
 These choices form one stack, which we call **the Agent Factory Stack**: **TypeScript** as the language, **Cloudflare** as the infrastructure, **Better Auth** for identity, **Neon Postgres** as the system of record, with **pgvector** inside it for search by meaning, and **MCP** as the way AI clients reach your app. Its main advantage is architectural:
 
+- **TypeScript everywhere.** Most of the work is harness engineering, the software that puts a model to work, not model engineering, so the default language is TypeScript from the widget to the database, with Zod checking every piece of data that comes in. Python stays the language of training models, which this bootcamp doesn't do ([why](docs/why-typescript-and-workers.md#most-of-the-work-is-harness-engineering)).
 - **Serverless-first.** Your server is a Cloudflare Worker that runs per request, and Neon runs Postgres the same way. There is no machine to size or keep running.
-- **Inexpensive to start.** Cloudflare's free plan needs no credit card, every step fits Cloudflare's and Neon's free plans, and the user's AI client pays for the model, so you can build and demo for a client before you pay for hosting (see [Costs and cleanup](docs/costs-and-cleanup.md)).
+- **Inexpensive to start.** Cloudflare's free plan needs no credit card, every step fits Cloudflare's and Neon's free plans (with cleanup between steps), and the user's AI client pays for the model, so you can build and demo for a client before you pay for hosting (see [Costs and cleanup](docs/costs-and-cleanup.md)).
 - **Scales on demand.** The same code serves ten users or ten thousand. The database is the part you plan for, in steps 6 and 7.
 - **No servers to manage.** No virtual machines, patching or load balancers: `wrangler deploy` publishes your app, and Cloudflare and Neon run the infrastructure.
 
@@ -122,7 +134,7 @@ Read **[The Agent Factory Stack](docs/agent-factory-stack.md)** for how an MCP a
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) 24 or later (an LTS release) and npm
+- [Node.js](https://nodejs.org/), the current Node 24 LTS (24.22.1 or later, which the MCP Inspector needs), and npm
 - [GitHub Desktop](https://desktop.github.com/download/), signed in to your GitHub account. You'll use it to clone, commit, tag and push, beside Claude Code (which may also run git itself, with your approval). Install [Git](https://git-scm.com/downloads) too, because Claude Code uses it.
 - [Claude Desktop](https://claude.com/download), signed in with a Pro plan or higher, which includes Claude Code and Claude projects. You'll work in a Claude project with your local folder added (see [How we work](#how-we-work-local-first-human-in-the-loop)).
 - A [Cloudflare](https://dash.cloudflare.com/sign-up) account
@@ -134,7 +146,7 @@ Read **[The Agent Factory Stack](docs/agent-factory-stack.md)** for how an MCP a
 
 - **Claude:** Claude Code in Claude Desktop needs a paid Claude plan (Pro or higher).
 - **ChatGPT:** adding a custom MCP server depends on your ChatGPT plan and, on a work account, your workspace's policies. Check [OpenAI's page](https://developers.openai.com/api/docs/guides/custom-mcp-server) before you start.
-- **Cloudflare and Neon:** every step fits the free plans. Neon's Free plan allows 10 branches per project and the bootcamp uses one per step from step 5, so delete a step's branch once it is graded. The **[Costs and cleanup](docs/costs-and-cleanup.md)** guide lists every service, what could cost money and what you may delete after grading.
+- **Cloudflare and Neon:** every step fits the free plans. Neon's Free plan allows 10 branches per project and Cloudflare's allows 10 D1 databases per account, and the bootcamp uses a branch per step from step 5 and a D1 database per step from step 4, so delete (or export, then delete) a step's branch and database once it is graded. The **[Costs and cleanup](docs/costs-and-cleanup.md)** guide lists every service, what could cost money and what you may delete after grading.
 - **Workers AI:** step 8's embeddings fit the daily free allowance for small documents.
 - **Anthropic API:** from step 17, the automated eval script calls the Claude API, which costs a little per run.
 - **Stripe:** test mode (step 20) is free.
@@ -185,6 +197,8 @@ The bootcamp's prompts use Anthropic's MCP server development skills:
 - **`build-mcp-server`**: the starting point. It helps you choose a deployment model and design your tools.
 - **`build-mcp-app`**: adds interactive UI (forms, pickers, dashboards) that renders in the chat.
 - **`build-mcpb`**: packages a local MCP server as an installable bundle.
+
+Parts of these skills predate the 2026-07-28 spec and MCP SDK v2, so **where a skill and a step prompt disagree, follow the step.**
 
 They live in [`.claude/skills/`](.claude/skills/). In the **Code** tab of Claude Desktop they load automatically when you open the repo root. A thread in a Claude project doesn't load a repo's skills (book lesson [12.8](https://agentfactory.panaversity.org/building-ai-workers/agentic-coding/both-ai-vendors/#the-details-tool-by-tool)), so add them to your Claude account once.
 

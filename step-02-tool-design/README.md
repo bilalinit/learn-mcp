@@ -51,6 +51,7 @@ We refactor the step 1 server into a small "notes" toolset (`list_notes`, `get_n
 ## Key concepts
 
 - **Descriptions are prompts**: The model reads them to decide what to call.
+- **Names are search keys**: Some clients, claude.ai among them, load a connector's tools on demand: they search the tools for words from the user's request and show the model only the matches. A tool whose name and first words don't use the user's words may never be picked, so name tools the way your users talk (`show_sales_dashboard`, not `show_dashboard`).
 - **Schemas are guardrails**: Constrain inputs so invalid calls fail early and clearly.
 - **Structured output**: Machine-readable results the model and the UI can both use.
 - **Annotations**: Hints about side effects that hosts use for confirmation prompts.
@@ -81,7 +82,7 @@ Every step is built with **Claude in a thread of your bootcamp's Claude project*
 **1. Start a new thread for this step in your bootcamp's Claude project, then copy your step 1 code into `step-02-tool-design/`.**
 
 ```text
-Copy my step-01 code into step-02-tool-design/ so I can build on it. Copy only the source and config files: skip README.md (this folder already has the bootcamp's README, which must not change), NOTES.md, node_modules/, .wrangler/, dist/ and .dev.vars. Then rename the Worker in the wrangler config to learn-mcp-step-02 so it deploys alongside my earlier steps instead of replacing them, run npm install, and confirm the project still builds.
+Copy my step-01 code into step-02-tool-design/ and set it up as a new step by following "Copying a step" in AGENTS.md, so it deploys as learn-mcp-step-02 with its own resources and my earlier steps keep working while they are graded. Before you create anything, list what you will copy, rename and create, and tell me anything I have to do by hand.
 ```
 
 **2. Review how the tools are defined today.**
@@ -117,7 +118,7 @@ Create a deliberately badly designed version of one tool in a separate file (vag
 **7. Deploy and test tool selection.**
 
 ```text
-Deploy, then give me five realistic prompts to try in Claude and ChatGPT that check the model picks the right notes tool each time.
+Deploy, then give me five realistic prompts to try in Claude and ChatGPT that check the model picks the right notes tool each time. Word them the way a user would, without naming any tool, and if a tool is never picked, tell me which words in its name or the start of its description to change.
 ```
 
 ## Testing targets
@@ -137,6 +138,7 @@ Submit through your **fork**, following [SUBMITTING.md](../SUBMITTING.md). ⛔ D
 - [ ] It works in ChatGPT (custom MCP server)
 - [ ] Screenshots are committed in this step's folder as `claude.png` and `chatgpt.png` (add more files if you need them, and crop out anything private), showing the model choosing the right notes tool in **Claude** and **ChatGPT**
 - [ ] NOTES.md starts with this step's live `/mcp` URL
+- [ ] **[Reflection](../docs/take-charge-of-your-own-learning.md#after-each-step-reflect):** `NOTES.md` ends with three lines in your own words: what you learned, what was hard and how you got past it, and what you will learn next on your own
 - [ ] Tagged `step-02-done` and pushed (in GitHub Desktop: **History**, right-click the commit, **Create Tag…**, then **Push origin**)
 - [ ] Submitted once through the [form](https://forms.gle/u1m8F7UjDJxk3J9M6), or your response there updated: fork URL, the last step you completed and its live server URL (see [SUBMITTING.md](../SUBMITTING.md#8-submit-your-work))
 

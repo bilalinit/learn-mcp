@@ -9,7 +9,7 @@ Every step in this bootcamp uses the same small set of technologies. This guide 
 The biggest reason for this stack is architectural. **It is serverless-first, inexpensive to start, scales on its own, and asks you to manage no traditional server infrastructure.** For an FDE or a small startup, that means you spend your time on the client's business capabilities, not on running machines.
 
 - **Serverless-first.** Your MCP server is a Cloudflare Worker: code that runs when a request arrives and stops when it is answered. Neon runs Postgres the same way. There is no machine sitting idle that you have to size, start or keep alive, and MCP's stateless 2026-07-28 spec fits this model, because any copy of your server can answer any call.
-- **Inexpensive to start.** Cloudflare's free plan needs no credit card to sign up, every step of this bootcamp fits the free plans of Cloudflare and Neon, Neon scales to zero when nobody is using it, and the user's AI client pays for the model. You can build, demo and win a first client before you pay for hosting. Costs begin when traffic grows (Workers Paid, a paid Neon plan) or when your own server calls models heavily; the [Costs and cleanup](costs-and-cleanup.md) guide lists every service and its limits, and step 20 teaches you to price those costs in.
+- **Inexpensive to start.** Cloudflare's free plan needs no credit card to sign up, every step of this bootcamp fits the free plans of Cloudflare and Neon if you clean up graded steps ([Costs and cleanup](costs-and-cleanup.md)), Neon scales to zero when nobody is using it, and the user's AI client pays for the model. You can build, demo and win a first client before you pay for hosting. Costs begin when traffic grows (Workers Paid, a paid Neon plan) or when your own server calls models heavily; the [Costs and cleanup](costs-and-cleanup.md) guide lists every service and its limits, and step 20 teaches you to price those costs in.
 - **Scales on demand.** Workers start a fresh copy for each request, close to the user, so ten users and ten thousand use the same code and the same deploy. The part you still plan for is the database: connection limits, indexes and, for a big tenant, a dedicated Neon database (steps 6 and 7).
 - **No servers to manage.** No virtual machines, operating systems to patch, load balancers, container clusters or database servers to run. `wrangler deploy` publishes your app, and Cloudflare and Neon run the infrastructure underneath it.
 
@@ -34,6 +34,7 @@ We call it **the Agent Factory Stack**: four foundations and one protocol, with 
 | Role | Choice | What it does for you |
 | --- | --- | --- |
 | Language | **TypeScript** | One typed language for the server, sign-in, database code, widgets and tests |
+| Data contracts | **Zod 4** | One schema per tool input, output and structured result gives the TypeScript type, the runtime check and the JSON Schema the model reads |
 | Infrastructure | **Cloudflare** (Workers first) | Serverless compute, deployed with one command, with more services added only when a step needs them |
 | Identity | **Better Auth** | Sign-in, OAuth for MCP clients, companies and roles, and single sign-on |
 | System of record | **Neon Postgres** | Business data with transactions, constraints and row-level security |
@@ -78,7 +79,7 @@ What changes is where your effort goes. You don't build navigation, forms for ev
 
 ## Why TypeScript and Workers, not Python and containers
 
-An MCP app is mostly integration engineering: the AI client brings the intelligence, and your app brings signed-in access to business data, tools and screens. For that job the stack defaults to **TypeScript** (one language from the React widget to the database, with the type checker catching an agent's mistakes before the tests) and to **Workers** (stateless tool calls that mostly wait on a database, starting far faster than a container and billed for CPU time rather than waiting). Python stays the right choice for machine learning and data science, and containers for heavy or native workloads, which Cloudflare Containers can run beside a Worker when a client project needs them.
+An MCP app is mostly integration and harness engineering, not model engineering: the AI client brings the intelligence, and your app brings signed-in access to business data, tools and screens. TypeScript is the default language everywhere in this stack, because most of the work is harness engineering, the language in which Anthropic, Google and Alibaba build their own harnesses. For that job the stack defaults to **TypeScript** (one language from the React widget to the database, with the type checker catching an agent's mistakes before the tests) and to **Workers** (stateless tool calls that mostly wait on a database, starting far faster than a container and billed for CPU time rather than waiting). Python stays the right choice for machine learning and data science, and containers for heavy or native workloads, which Cloudflare Containers can run beside a Worker when a client project needs them.
 
 Read **[TypeScript and Workers by Default](why-typescript-and-workers.md)** for the full comparison, three diagrams, when to choose Python or a container, and the six engineering principles behind the stack. For the strongest alternative host, read **[Cloudflare Workers or Google Cloud Run?](workers-vs-cloud-run.md)**.
 
@@ -89,7 +90,7 @@ Read **[TypeScript and Workers by Default](why-typescript-and-workers.md)** for 
 | Language | TypeScript (strict), type-checked with TypeScript 7 | All |
 | Compute and deploy | Cloudflare Workers, Wrangler | All |
 | MCP server | `createMcpHandler` (`agents/mcp/server`) with MCP SDK v2, Streamable HTTP at `/mcp` | All |
-| Input validation | Zod schemas for every tool | 2 on |
+| Schemas and validation | Zod 4: one schema per tool input, output and structured result | 2 on |
 | Identity | Better Auth (MCP, organization and SSO plugins) with Cloudflare D1 | 4 on |
 | System of record | Neon Postgres, numbered SQL migrations | 5 on |
 | Database connectivity | Cloudflare Hyperdrive, forced row-level security | 6 on |
@@ -144,7 +145,7 @@ How good is this stack for building MCP apps for clients? Here is our scorecard.
 | AI-assisted development | 10 | One typed language end to end, tight Zod schemas and well-documented, widely used libraries, so Claude writes and reviews the code with few surprises | Libraries newer than the model's knowledge, which is why every step links the official docs |
 | Developer productivity | 9.5 | No servers to run, one-command deploys, local development with Wrangler, and a Neon branch per step | Configuring several bindings and secrets per environment, which takes care (step 18) |
 | Scalability | 9.5 | Workers start fresh per request and scale without planning; Hyperdrive pools connections to Neon | Postgres is the part that needs planning at high load: connection limits, indexes and, for big tenants, a dedicated database (step 7) |
-| Cost efficiency potential | 9.5 | Every step fits the free plans, Neon scales to zero, and the user's AI client pays for the model | Heavy model use on your own server (embeddings, evals) and Workers Paid once traffic grows. Count both and price them in (step 20) |
+| Cost efficiency potential | 9.5 | Every step fits the free plans with cleanup between steps, Neon scales to zero, and the user's AI client pays for the model | Heavy model use on your own server (embeddings, evals) and Workers Paid once traffic grows. Count both and price them in (step 20) |
 | Learning curve | 9 | Four foundations and one protocol, introduced one at a time | By step 13 you know KV, D1, Hyperdrive, Workers AI, Durable Objects, Queues and Workflows, each with its own rules |
 | Vendor independence | 8.5 | TypeScript, MCP, Postgres with pgvector, SQL and Better Auth all move to another host | Durable Objects, Queues, Workflows, KV, D1 and Hyperdrive run only on Cloudflare. This is the stack's real weakness, covered in the next section |
 
