@@ -2,7 +2,7 @@
 
 This guide helps you keep the bootcamp's spending predictable. It lists every service the 21 steps use, the plan you need, what could start to cost money, and what you may delete once a step is graded. Prices and free allowances change, so each row links the official page: check it before you upgrade anything.
 
-For AI tools themselves (which Claude plan, cheaper coding agents, API costs), read [Affordable Agentic AI Development](affordable-agentic-ai.md).
+For AI tools themselves (which Claude plan, cheaper coding agents, API costs), read [Affordable Agentic AI Development](affordable-agentic-ai.md), and for the $0 route of the first learner to complete the bootcamp, [The Quratulain Zero-Cost AI Workflow](quratulain-zero-cost-ai-workflow.md).
 
 ## The rule: no paid resource without your yes
 

@@ -12,7 +12,7 @@ Welcome, readers of [The AI Agent Factory](https://agentfactory.panaversity.org/
 > **🏆 Pakistan's First FDE Hackathon: Build and Sell MCP Apps.** Complete this bootcamp in your fork and submit it by **Sunday 13 December 2026, 11:59 PM (PKT)** for a chance to work with Zia Khan and his team on Business MCP Apps for the international market. Open to everyone in Pakistan, free to enter. **[Read the hackathon announcement](docs/fde-hackathon.md)**.
 
 > [!TIP]
-> **💰 On a budget?** Start with our student guide **[Affordable Agentic AI Development](docs/affordable-agentic-ai.md)**: which AI tools are free, what is worth paying for, and how to compare costs before you buy. See also [What it costs](#what-it-costs) for this bootcamp.
+> **💰 On a budget?** Start with our student guide **[Affordable Agentic AI Development](docs/affordable-agentic-ai.md)**: which AI tools are free, what is worth paying for, and how to compare costs before you buy. Then read **[The Quratulain Zero-Cost AI Workflow](docs/quratulain-zero-cost-ai-workflow.md)**, how the first learner to complete this bootcamp did it for $0 of new spending. See also [What it costs](#what-it-costs) for this bootcamp.
 
 MCP turns two! Anthropic released the Model Context Protocol in November 2024. What started as a way to connect AI apps to tools and data is now becoming the standard for how agents communicate and orchestrate work. MCP also standardizes interactive apps that render inside the chat, through the MCP Apps extension.
 
@@ -148,11 +148,11 @@ Read **[The Agent Factory Stack](docs/agent-factory-stack.md)** for how an MCP a
 - **ChatGPT:** adding a custom MCP server depends on your ChatGPT plan and, on a work account, your workspace's policies. Check [OpenAI's page](https://developers.openai.com/api/docs/guides/custom-mcp-server) before you start.
 - **Cloudflare and Neon:** every step fits the free plans. Neon's Free plan allows 10 branches per project and Cloudflare's allows 10 D1 databases per account, and the bootcamp uses a branch per step from step 5 and a D1 database per step from step 4, so delete (or export, then delete) a step's branch and database once it is graded. The **[Costs and cleanup](docs/costs-and-cleanup.md)** guide lists every service, what could cost money and what you may delete after grading.
 - **Workers AI:** step 8's embeddings fit the daily free allowance for small documents.
-- **Anthropic API:** from step 17, the automated eval script calls the Claude API, which costs a little per run.
+- **Anthropic API:** from step 17, the automated eval script calls the Claude API, which costs a little per run. With no API credits, step 17 accepts a complete manual eval pass in both clients instead (see its submission checklist).
 - **Stripe:** test mode (step 20) is free.
 
 > [!TIP]
-> **Keep your AI costs low.** Read the student guide **[Affordable Agentic AI Development](docs/affordable-agentic-ai.md)**. It covers free and low-cost options (Codex, OpenCode, direct model APIs and local models) and how to compare them before you pay.
+> **Keep your AI costs low.** Read the student guide **[Affordable Agentic AI Development](docs/affordable-agentic-ai.md)**. It covers free and low-cost options (Codex, OpenCode, direct model APIs and local models) and how to compare them before you pay. For a route a learner has already proven, read **[The Quratulain Zero-Cost AI Workflow](docs/quratulain-zero-cost-ai-workflow.md)**: free models in OpenCode, the free plans of every service, the MCP Inspector to check the models' claims, and manual evals, for $0 of new spending.
 
 ### How we work: local first, human in the loop
 
