@@ -1,0 +1,9 @@
+# Copy this file to .dev.vars for local development (never commit .dev.vars).
+# Generate a strong secret (32+ chars) with: npx auth secret
+BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters-for-local-dev
+BETTER_AUTH_URL=http://localhost:8787
+DATABASE_URL=postgresql://USER:PASSWORD@ep-your-dev-endpoint.region.aws.neon.tech/neondb?sslmode=verify-full
+
+# For npm test (Vitest against your dedicated Neon test branch), put TEST_DATABASE_URL
+# in a separate git-ignored .dev.vars.test file (never point tests at dev or production):
+# TEST_DATABASE_URL=postgresql://USER:PASSWORD@ep-your-test-endpoint.region.aws.neon.tech/neondb?sslmode=verify-full
