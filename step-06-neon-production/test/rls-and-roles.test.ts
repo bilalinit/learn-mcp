@@ -1,0 +1,361 @@
+/// <reference types="@cloudflare/vitest-plugin/types" />
+import { env } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
+import {
+  DatabaseConfigurationError,
+  redactConnectionStrings,
+  resolveDatabaseUrl,
+  withHyperdriveClient,
+  withPgClient,
+} from "../src/db/client";
+import { databaseToolError } from "../src/tools/errors";
+
+const PROTECTED_TABLES = [
+  { schema: "public", table: "categories" },
+  { schema: "public", table: "customers" },
+  { schema: "public", table: "products" },
+  { schema: "public", table: "orders" },
+  { schema: "public", table: "order_items" },
+  { schema: "staging", table: "flat_sales" },
+  { schema: "staging", table: "sales_1nf" },
+] as const;
+
+describe("Step 06 RLS, least-privilege connector role, and Lesson 19.10 gap hardening", () => {
+  const testEnv = env as unknown as {
+    HYPERDRIVE?: Hyperdrive;
+    TEST_DATABASE_URL?: string;
+  };
+
+  it("verifies stockroom_connector has NOBYPASSRLS, least privilege, and zero neon_superuser membership", async () => {
+    const ownerUrl = resolveDatabaseUrl({ DATABASE_URL: testEnv.TEST_DATABASE_URL });
+
+    await withPgClient(ownerUrl, async (client) => {
+      const roleRes = await client.query<{
+        rolname: string;
+        rolcanlogin: boolean;
+        rolbypassrls: boolean;
+        rolsuper: boolean;
+        rolcreatedb: boolean;
+        rolcreaterole: boolean;
+        rolinherit: boolean;
+        rolreplication: boolean;
+      }>(
+        `SELECT
+           rolname,
+           rolcanlogin,
+           rolbypassrls,
+           rolsuper,
+           rolcreatedb,
+           rolcreaterole,
+           rolinherit,
+           rolreplication
+         FROM pg_catalog.pg_roles
+         WHERE rolname = 'stockroom_connector'`
+      );
+
+      expect(roleRes.rows).toEqual([
+        {
+          rolname: "stockroom_connector",
+          rolcanlogin: true,
+          rolbypassrls: false,
+          rolsuper: false,
+          rolcreatedb: false,
+          rolcreaterole: false,
+          rolinherit: false,
+          rolreplication: false,
+        },
+      ]);
+
+      const membershipsRes = await client.query<{
+        granted_role: string;
+        rolbypassrls: boolean;
+        rolsuper: boolean;
+      }>(
+        `SELECT
+           r.rolname::text AS granted_role,
+           r.rolbypassrls,
+           r.rolsuper
+         FROM pg_catalog.pg_auth_members AS m
+         JOIN pg_catalog.pg_roles AS r ON r.oid = m.roleid
+         WHERE m.member = 'stockroom_connector'::regrole`
+      );
+      expect(membershipsRes.rows).toEqual([]);
+    });
+
+    // Also verify Hyperdrive actually authenticates as stockroom_connector (not neondb_owner).
+    const activeRole = await withHyperdriveClient(testEnv.HYPERDRIVE, async (client) => {
+      const res = await client.query<{ current_user: string }>(
+        "SELECT current_user::text AS current_user"
+      );
+      return res.rows[0]?.current_user;
+    });
+    expect(activeRole).toBe("stockroom_connector");
+  });
+
+  it("dynamically forces RLS with FOR ALL policies on ALL non-schema_migrations tables in public and staging", async () => {
+    const ownerUrl = resolveDatabaseUrl({ DATABASE_URL: testEnv.TEST_DATABASE_URL });
+
+    await withPgClient(ownerUrl, async (client) => {
+      const rlsRes = await client.query<{
+        schemaname: string;
+        relname: string;
+        relrowsecurity: boolean;
+        relforcerowsecurity: boolean;
+      }>(
+        `SELECT
+           n.nspname::text AS schemaname,
+           c.relname::text AS relname,
+           c.relrowsecurity,
+           c.relforcerowsecurity
+         FROM pg_catalog.pg_class AS c
+         JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+         WHERE n.nspname IN ('public', 'staging')
+           AND c.relkind IN ('r', 'p')
+           AND NOT (n.nspname = 'public' AND c.relname = 'schema_migrations')
+         ORDER BY n.nspname ASC, c.relname ASC`
+      );
+
+      const expectedTables = PROTECTED_TABLES.map(
+        ({ schema, table }) => `${schema}.${table}`
+      ).sort();
+      const actualTables = rlsRes.rows.map((r) => `${r.schemaname}.${r.relname}`);
+      expect(actualTables).toEqual(expectedTables);
+
+      for (const row of rlsRes.rows) {
+        expect(row.relrowsecurity, `${row.schemaname}.${row.relname} ENABLE RLS`).toBe(true);
+        expect(row.relforcerowsecurity, `${row.schemaname}.${row.relname} FORCE RLS`).toBe(true);
+      }
+
+      const policyRes = await client.query<{
+        schemaname: string;
+        tablename: string;
+        policyname: string;
+        permissive: string;
+        roles: string[];
+        cmd: string;
+        qual: string | null;
+        with_check: string | null;
+      }>(
+        `SELECT
+           schemaname::text,
+           tablename::text,
+           policyname::text,
+           permissive::text,
+           roles::text[] AS roles,
+           cmd::text,
+           qual,
+           with_check
+         FROM pg_catalog.pg_policies
+         WHERE schemaname IN ('public', 'staging')
+         ORDER BY schemaname ASC, tablename ASC`
+      );
+
+      expect(policyRes.rows.map((p) => `${p.schemaname}.${p.tablename}`)).toEqual(actualTables);
+      for (const pol of policyRes.rows) {
+        const fq = `${pol.schemaname}.${pol.tablename}`;
+        expect(pol.permissive, `${fq} permissive`).toBe("PERMISSIVE");
+        expect(pol.cmd, `${fq} cmd`).toBe("ALL");
+        expect(pol.roles, `${fq} applies to all roles`).toContain("public");
+        expect(pol.qual, `${fq} USING`).toContain("app.tenant_id");
+        expect(pol.with_check, `${fq} WITH CHECK`).toContain("app.tenant_id");
+        expect(pol.with_check, `${fq} WITH CHECK matches USING`).toBe(pol.qual);
+      }
+    });
+  });
+
+  it("blocks TRUNCATE for BOTH stockroom_connector and neondb_owner and blocks DDL for connector (42501)", async () => {
+    const ownerUrl = resolveDatabaseUrl({ DATABASE_URL: testEnv.TEST_DATABASE_URL });
+
+    // Privilege metadata check across all 7 tables and schemas.
+    await withPgClient(ownerUrl, async (client) => {
+      for (const { schema, table } of PROTECTED_TABLES) {
+        const fq = `${schema}.${table}`;
+        const privRes = await client.query<{
+          conn_trunc: boolean;
+          owner_trunc: boolean;
+        }>(
+          `SELECT
+             has_table_privilege('stockroom_connector', $1, 'TRUNCATE') AS conn_trunc,
+             has_table_privilege('neondb_owner', $1, 'TRUNCATE') AS owner_trunc`,
+          [fq]
+        );
+        expect(privRes.rows[0]?.conn_trunc, `${fq} connector TRUNCATE`).toBe(false);
+        expect(privRes.rows[0]?.owner_trunc, `${fq} owner TRUNCATE`).toBe(false);
+      }
+
+      const schemaPrivRes = await client.query<{
+        pub_create: boolean;
+        stg_create: boolean;
+        mig_sel: boolean;
+        s1nf_sel: boolean;
+      }>(`
+        SELECT
+          has_schema_privilege('stockroom_connector', 'public', 'CREATE') AS pub_create,
+          has_schema_privilege('stockroom_connector', 'staging', 'CREATE') AS stg_create,
+          has_table_privilege('stockroom_connector', 'public.schema_migrations', 'SELECT') AS mig_sel,
+          has_table_privilege('stockroom_connector', 'staging.sales_1nf', 'SELECT') AS s1nf_sel
+      `);
+      expect(schemaPrivRes.rows[0]).toEqual({
+        pub_create: false,
+        stg_create: false,
+        mig_sel: false,
+        s1nf_sel: false,
+      });
+
+      // Runtime TRUNCATE attempt as neondb_owner fails with SQLSTATE 42501.
+      for (const { schema, table } of PROTECTED_TABLES) {
+        const fq = `${schema}.${table}`;
+        await client.query("BEGIN");
+        let code = "";
+        try {
+          await client.query(`TRUNCATE TABLE ${fq}`);
+        } catch (err) {
+          code = (err as { code?: string }).code ?? "";
+        } finally {
+          await client.query("ROLLBACK");
+        }
+        expect(code, `owner TRUNCATE ${fq}`).toBe("42501");
+      }
+    });
+
+    // Runtime TRUNCATE & DDL attempts as stockroom_connector via Hyperdrive fail with SQLSTATE 42501.
+    await withHyperdriveClient(testEnv.HYPERDRIVE, async (client) => {
+      const expect42501 = async (label: string, sql: string) => {
+        await client.query("BEGIN");
+        let code = "";
+        try {
+          await client.query(sql);
+        } catch (err) {
+          code = (err as { code?: string }).code ?? "";
+        } finally {
+          await client.query("ROLLBACK");
+        }
+        expect(code, label).toBe("42501");
+      };
+
+      for (const { schema, table } of PROTECTED_TABLES) {
+        await expect42501(`connector TRUNCATE ${schema}.${table}`, `TRUNCATE TABLE ${schema}.${table}`);
+      }
+
+      await expect42501("connector CREATE TABLE public", "CREATE TABLE public.rogue_tbl (id int)");
+      await expect42501("connector CREATE TABLE staging", "CREATE TABLE staging.rogue_tbl (id int)");
+      await expect42501("connector ALTER TABLE", "ALTER TABLE public.orders ADD COLUMN rogue_col text");
+      await expect42501("connector DROP TABLE", "DROP TABLE public.orders");
+      await expect42501("connector SELECT schema_migrations", "SELECT * FROM public.schema_migrations");
+      await expect42501("connector SELECT staging.sales_1nf", "SELECT * FROM staging.sales_1nf");
+    });
+  });
+
+  it("ensures zero SECURITY DEFINER functions (or connector EXECUTE), zero matviews/unsafe views, and minimal schema USAGE", async () => {
+    const ownerUrl = resolveDatabaseUrl({ DATABASE_URL: testEnv.TEST_DATABASE_URL });
+
+    await withPgClient(ownerUrl, async (client) => {
+      const secDefRes = await client.query<{
+        schema: string;
+        name: string;
+      }>(
+        `SELECT n.nspname::text AS schema, p.proname::text AS name
+         FROM pg_catalog.pg_proc AS p
+         JOIN pg_catalog.pg_namespace AS n ON n.oid = p.pronamespace
+         WHERE n.nspname IN ('public', 'staging')
+           AND p.prosecdef = true
+           AND NOT EXISTS (
+             SELECT 1
+             FROM pg_catalog.pg_depend AS d
+             WHERE d.objid = p.oid AND d.deptype = 'e'
+           )`
+      );
+      expect(secDefRes.rows).toEqual([]);
+
+      const connectorSecDefExecRes = await client.query<{
+        schema: string;
+        name: string;
+      }>(
+        `SELECT n.nspname::text AS schema, p.proname::text AS name
+         FROM pg_catalog.pg_proc AS p
+         JOIN pg_catalog.pg_namespace AS n ON n.oid = p.pronamespace
+         WHERE p.prosecdef = true
+           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+           AND has_function_privilege('stockroom_connector', p.oid, 'EXECUTE')`
+      );
+      expect(connectorSecDefExecRes.rows).toEqual([]);
+
+      const schemaUsageRes = await client.query<{ nspname: string }>(
+        `SELECT nspname::text AS nspname
+         FROM pg_catalog.pg_namespace
+         WHERE has_schema_privilege('stockroom_connector', oid, 'USAGE')
+         ORDER BY nspname ASC`
+      );
+      expect(schemaUsageRes.rows.map((r) => r.nspname)).toEqual([
+        "information_schema",
+        "pg_catalog",
+        "public",
+        "staging",
+      ]);
+
+      const viewsRes = await client.query<{
+        schema: string;
+        name: string;
+        relkind: string;
+        reloptions: string[] | null;
+      }>(
+        `SELECT
+           n.nspname::text AS schema,
+           c.relname::text AS name,
+           c.relkind::text AS relkind,
+           c.reloptions::text[] AS reloptions
+         FROM pg_catalog.pg_class AS c
+         JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+         WHERE n.nspname IN ('public', 'staging')
+           AND c.relkind IN ('v', 'm')`
+      );
+      for (const v of viewsRes.rows) {
+        expect(v.relkind, `${v.schema}.${v.name} cannot be materialized view`).not.toBe("m");
+        expect(
+          v.reloptions ?? [],
+          `${v.schema}.${v.name} must enable security_invoker=true`
+        ).toContain("security_invoker=true");
+      }
+    });
+  });
+
+  it("redacts secrets, URLs, and raw business rows from error messages and logs", () => {
+    const pgLikeErr = Object.assign(
+      new Error(
+        'duplicate key value violates unique constraint "customers_org_id_email_key" on postgresql://stockroom_connector:TopSecretPass42@ep-prod.neon.tech/neondb?sslmode=verify-full DETAIL: Key (org_id, email)=(org_secret_co, ceo@secret.example) already exists.'
+      ),
+      { code: "23505" }
+    );
+
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const safeToolResult = databaseToolError(pgLikeErr, "creating order");
+      expect(safeToolResult.isError).toBe(true);
+      const text = safeToolResult.content[0]?.text ?? "";
+      expect(text).toBe("Temporary database error while creating order. Please retry in a moment.");
+      expect(text).not.toContain("TopSecretPass42");
+      expect(text).not.toContain("ep-prod.neon.tech");
+      expect(text).not.toContain("ceo@secret.example");
+      expect(text).not.toContain("org_secret_co");
+
+      const cfgErr = databaseToolError(
+        new DatabaseConfigurationError("bad postgresql://user:secret@host/db"),
+        "querying sales"
+      );
+      expect(cfgErr.content[0]?.text).not.toContain("secret");
+
+      const logged = errSpy.mock.calls.flat().map(String).join(" ");
+      expect(logged).not.toContain("TopSecretPass42");
+      expect(logged).not.toContain("ep-prod.neon.tech");
+      expect(logged).not.toContain("ceo@secret.example");
+      expect(logged).not.toContain("org_secret_co");
+      expect(logged).not.toContain("secret@host");
+    } finally {
+      errSpy.mockRestore();
+    }
+
+    const redacted = redactConnectionStrings(pgLikeErr.message);
+    expect(redacted).toContain("postgresql://[REDACTED]");
+    expect(redacted).not.toContain("TopSecretPass42");
+  });
+});

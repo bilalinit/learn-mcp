@@ -1,0 +1,133 @@
+import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import type { TenantContext } from "../auth/tenant";
+import {
+  SALES_SUMMARY_GROUPS,
+  type SalesSummaryResult,
+  businessQuestionRowSchema,
+  runSalesSummary,
+} from "../db/questions";
+import { formatQuestionRow } from "./answer-business-question";
+import { executeForLiveTenantInPostgres, toolError } from "./errors";
+
+export function formatSalesSummaryText(result: SalesSummaryResult): string {
+  if (!result.seeded || result.rows.length === 0) {
+    return `${result.summary}\nRows returned: 0.`;
+  }
+
+  const lines = result.rows.map(formatQuestionRow);
+  return `${result.summary}\n${lines.join("\n")}`;
+}
+
+/**
+ * Register the read-only `get_sales_summary` tool grouped by month, product, or customer.
+ */
+export function registerGetSalesSummaryTool(
+  server: McpServer,
+  db: D1Database,
+  hyperdrive: Pick<Hyperdrive, "connectionString"> | undefined,
+  tenant: TenantContext
+): void {
+  server.registerTool(
+    "get_sales_summary",
+    {
+      title: "Get Sales Summary",
+      description:
+        "Summarize Stockroom sales totals grouped by month, product, or customer for the caller's verified company, with optional date range filtering and cancelled-order toggle. Reuses normalized 3NF sales queries; use list_orders to inspect individual orders or create_order to record a new order.",
+      inputSchema: z.strictObject({
+        groupBy: z
+          .enum(SALES_SUMMARY_GROUPS)
+          .describe("Grouping dimension for totals: month, product, or customer."),
+        startDate: z
+          .string()
+          .trim()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD date.")
+          .optional()
+          .describe("Optional inclusive start order date in YYYY-MM-DD format."),
+        endDate: z
+          .string()
+          .trim()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD date.")
+          .optional()
+          .describe("Optional inclusive end order date in YYYY-MM-DD format."),
+        includeCancelled: z
+          .boolean()
+          .default(false)
+          .describe("Include cancelled orders in summary totals when true. Defaults to false."),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(25)
+          .default(10)
+          .describe("Maximum number of summary rows to return (1 to 25). Defaults to 10."),
+      }),
+      outputSchema: z.object({
+        companyId: z.string(),
+        companyName: z.string(),
+        groupBy: z.enum(SALES_SUMMARY_GROUPS),
+        startDate: z.string().optional(),
+        endDate: z.string().optional(),
+        includeCancelled: z.boolean(),
+        limit: z.number().int().min(1).max(25),
+        seeded: z.boolean(),
+        rowCount: z.number().int().min(0),
+        totalGroupCount: z
+          .number()
+          .int()
+          .min(0)
+          .describe("Total matching groups across the full period before limit was applied."),
+        truncated: z
+          .boolean()
+          .describe("True when limit capped returned rows below totalGroupCount."),
+        fullPeriodRevenue: z
+          .number()
+          .min(0)
+          .describe("Total revenue across all matching groups in the full period."),
+        fullPeriodUnitsSold: z
+          .number()
+          .int()
+          .min(0)
+          .describe("Total units sold across all matching groups in the full period."),
+        rows: z.array(businessQuestionRowSchema),
+        summary: z.string(),
+      }),
+      annotations: {
+        title: "Get Sales Summary",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ groupBy, startDate, endDate, includeCancelled, limit }) => {
+      const outcome = await executeForLiveTenantInPostgres(
+        db,
+        hyperdrive,
+        tenant,
+        `summarizing sales by "${groupBy}"`,
+        (client, live) =>
+          runSalesSummary(client, live, {
+            groupBy,
+            startDate,
+            endDate,
+            includeCancelled,
+            limit,
+          })
+      );
+      if (!outcome.ok) {
+        return outcome.result;
+      }
+
+      if (!outcome.data.ok) {
+        return toolError(outcome.data.message);
+      }
+
+      const output = outcome.data.data;
+      return {
+        content: [{ type: "text", text: formatSalesSummaryText(output) }],
+        structuredContent: output,
+      };
+    }
+  );
+}
