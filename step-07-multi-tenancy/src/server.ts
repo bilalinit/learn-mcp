@@ -1,0 +1,123 @@
+import {
+  type McpRequestContext,
+  McpServer,
+  ProtocolError,
+  ProtocolErrorCode,
+} from "@modelcontextprotocol/server";
+import { createMcpHandler } from "agents/mcp/server";
+import { env } from "cloudflare:workers";
+import { type AuthInstance, createAuth, resolveBaseUrl } from "./auth/auth";
+import {
+  CORS_ALLOW_HEADERS,
+  CORS_EXPOSE_HEADERS,
+  MCP_ALLOW_METHODS,
+} from "./auth/guard";
+import type { TenantContext } from "./auth/tenant";
+import type { TenantDatabaseBindings } from "./db/router";
+import { registerAnswerBusinessQuestionTool } from "./tools/answer-business-question";
+import { registerCompareDesignsTool } from "./tools/compare-designs";
+import { registerCreateOrderTool } from "./tools/create-order";
+import { registerDescribeSchemaTool } from "./tools/describe-schema";
+import { registerGetCompanySettingsTool } from "./tools/get-company-settings";
+import { registerGetSalesSummaryTool } from "./tools/get-sales-summary";
+import { registerInviteMemberTool } from "./tools/invite-member";
+import { registerListCompanyMembersTool } from "./tools/list-company-members";
+import { registerListMyCompaniesTool } from "./tools/list-my-companies";
+import { registerListOrdersTool } from "./tools/list-orders";
+import { registerRemoveMemberTool } from "./tools/remove-member";
+import { registerUpdateCompanySettingsTool } from "./tools/update-company-settings";
+import { registerWhoAmITool } from "./tools/who-am-i";
+
+function getTenantContextFromRequest(reqCtx: McpRequestContext): {
+  tenant: TenantContext;
+  baseURL: string;
+} {
+  const extra = reqCtx.authInfo?.extra as
+    | { tenant?: TenantContext; baseURL?: string }
+    | undefined;
+  if (!extra?.tenant) {
+    throw new ProtocolError(
+      ProtocolErrorCode.InternalError,
+      "Authenticated tenant context is missing for this MCP request."
+    );
+  }
+  const baseURL =
+    typeof extra.baseURL === "string" && extra.baseURL.length > 0
+      ? extra.baseURL
+      : resolveBaseUrl(env, "http://localhost");
+  return { tenant: extra.tenant, baseURL };
+}
+
+/**
+ * Factory called by createMcpHandler on every incoming authenticated HTTP request
+ * so each request gets an isolated McpServer bound to the verified caller & company.
+ */
+export function createServer(reqCtx: McpRequestContext): McpServer {
+  const { tenant, baseURL } = getTenantContextFromRequest(reqCtx);
+  const dbBindings: TenantDatabaseBindings = {
+    HYPERDRIVE: env.HYPERDRIVE,
+    HYPERDRIVE_ENTERPRISE: env.HYPERDRIVE_ENTERPRISE,
+  };
+
+  let cachedAuth: AuthInstance | undefined;
+  const getAuth = () => (cachedAuth ??= createAuth(env, baseURL));
+
+  // Stateless Workers share one module-level handler and InMemoryServerEventBus across the
+  // entire isolate. NEVER call module-level `handler.notify.*` from tenant-scoped mutations or
+  // advertise listChanged=true here, because SDK notifications broadcast across all callers.
+  const server = new McpServer(
+    {
+      name: "learn-mcp-step-07",
+      version: "0.1.0",
+    },
+    {
+      capabilities: {
+        tools: { listChanged: false },
+      },
+    }
+  );
+
+  registerWhoAmITool(server, tenant);
+  registerListMyCompaniesTool(server, env.DB, tenant);
+  registerListCompanyMembersTool(server, env.DB, tenant);
+  registerGetCompanySettingsTool(
+    server,
+    env.DB,
+    dbBindings,
+    env.TENANT_SETTINGS,
+    tenant
+  );
+  registerUpdateCompanySettingsTool(
+    server,
+    env.DB,
+    dbBindings,
+    env.TENANT_SETTINGS,
+    tenant
+  );
+  registerInviteMemberTool(server, env.DB, getAuth, baseURL, tenant);
+  registerRemoveMemberTool(server, env.DB, getAuth, tenant);
+  registerDescribeSchemaTool(server, env.DB, dbBindings, tenant);
+  registerAnswerBusinessQuestionTool(server, env.DB, dbBindings, tenant);
+  registerCompareDesignsTool(server, env.DB, dbBindings, tenant);
+  registerListOrdersTool(server, env.DB, dbBindings, tenant);
+  registerGetSalesSummaryTool(server, env.DB, dbBindings, tenant);
+  registerCreateOrderTool(server, env.DB, dbBindings, tenant);
+
+  return server;
+}
+
+// Create the stateless Streamable HTTP handler once at module level; each
+// authenticated request passes verified AuthInfo into handler.fetch().
+// /mcp uses Bearer/DPoP OAuth tokens (never cookies), so browser origins such as
+// claude.ai and chatgpt.com are allowed after validating any present Origin header.
+export const handler = createMcpHandler(createServer, {
+  route: "/mcp",
+  allowedOriginHostnames: "*",
+  corsOptions: {
+    origin: "*",
+    headers: CORS_ALLOW_HEADERS,
+    methods: MCP_ALLOW_METHODS,
+    exposeHeaders: CORS_EXPOSE_HEADERS,
+    maxAge: 86400,
+  },
+});
