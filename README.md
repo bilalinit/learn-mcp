@@ -14,6 +14,8 @@ Welcome, readers of [The AI Agent Factory](https://agentfactory.panaversity.org/
 > [!TIP]
 > **💰 On a budget?** Start with our student guide **[Affordable Agentic AI Development](docs/affordable-agentic-ai.md)**: which AI tools are free, what is worth paying for, and how to compare costs before you buy. Then read **[The Quratulain Zero-Cost AI Workflow](docs/quratulain-zero-cost-ai-workflow.md)**, how the first learner to complete this bootcamp did it for $0 of new spending. See also [What it costs](#what-it-costs) for this bootcamp.
 
+> **🎓 Taking this bootcamp in a class? Start with the [Student Guide](docs/student-guide.md).** It explains how the classes work and, for each of the 15 classes, what you will be able to do, what you build, what happens in class and at home, and what to read before the next class.
+
 MCP turns two! Anthropic released the Model Context Protocol in November 2024. What started as a way to connect AI apps to tools and data is now becoming the standard for how agents communicate and orchestrate work. MCP also standardizes interactive apps that render inside the chat, through the MCP Apps extension.
 
 MCP's second year was about agents. The [2026-07-28 spec](https://modelcontextprotocol.io/specification/2026-07-28/changelog) made the protocol stateless, with no sessions, so a server runs behind any load balancer, and new features now arrive as optional extensions that clients adopt one at a time. On MCP's second birthday (November 24, 2026), Anthropic made Tasks and Elicitation generally available in Claude, put Skills over MCP into public beta, and announced file uploads. The maintainers' own [two-year look back](https://blog.modelcontextprotocol.io/posts/mcp-turns-two/) counts more than 2,500 contributors and over 5 billion SDK downloads, most of them in the past year, and since December 2025 MCP has been governed by the vendor-neutral Agentic AI Foundation under the Linux Foundation. The next spec release is planned for March 2027. In this bootcamp we learn to build **remote MCP servers** that use these capabilities, one small, incremental step at a time.
@@ -27,6 +29,19 @@ MCP's second year was about agents. The [2026-07-28 spec](https://modelcontextpr
 Our north star is **Generative UI + MCP**: AI-native apps built around intent rather than navigation. The model decides what interface to show at runtime, and MCP supplies the tools, data and context behind it. MCP Apps is the open standard that carries that UI into the chat, in both Claude and ChatGPT. ([Generative UI + MCP: The New Stack for AI-Native Applications](https://odsc.medium.com/generative-ui-mcp-the-new-stack-for-ai-native-applications-b62af183f2aa), ODSC, 2026)
 
 This bootcamp is the hands-on companion to the book [The AI Agent Factory, Second Edition](https://agentfactory.panaversity.org/). **You learn by building.** The book teaches the concepts, and this bootcamp is where you practise them: every step ends with something you build, deploy and test yourself in Claude and ChatGPT. Each step's README starts with a **Learn first** section that links the book lessons to study before you build that step. Those lessons all come from **chapters 12 to 20** of the book. Steps 5 to 8 follow chapter 19 (Postgres, row-level security and pgvector on Neon) closely. Where those chapters don't cover a technology yet (Durable Objects, Queues, Workflows and the Events extension), the step says so and links the official docs instead. The book's [Practise in a bootcamp](https://agentfactory.panaversity.org/how-to-use-this-book/#practise-in-a-bootcamp) section explains why a bootcamp is worth your time and where this one fits beside the book.
+
+## What this bootcamp aims for
+
+> [!IMPORTANT]
+> **A developer builds software that works. An AI-native engineer directs AI to build software that can be trusted. A Forward Deployed Engineer ensures that the software solves a valuable business problem.**
+
+This bootcamp aims for all three, so it teaches three professional capabilities at the same time:
+
+- **Build with AI.** In every step you direct Claude through planned, small changes, test each change against what your server really returns, and commit only what you have reviewed yourself.
+- **Think independently of AI.** In the project defences you explain your own server in your own words, and in step 23's fault drills you diagnose planted faults without AI.
+- **Deliver measurable value through AI.** Every step answers a real request from your client, Stockroom, and the capstone is a product you can show a paying client, with plans and usage limits from step 20.
+
+Build with AI. Think independently of AI. Deliver measurable value through AI. Together they are the foundation for becoming one of the next generation of Forward Deployed Engineers.
 
 ## Why this bootcamp
 
