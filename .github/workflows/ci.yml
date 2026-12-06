@@ -1,13 +1,15 @@
-name: Step 08 Retrieval & Typecheck CI
+name: Step 08 & Step 09 CI
 
 on:
   push:
     paths:
       - "step-08-semantic-search-pgvector/**"
+      - "step-09-generative-ui-mcp-apps/**"
       - ".github/workflows/ci.yml"
   pull_request:
     paths:
       - "step-08-semantic-search-pgvector/**"
+      - "step-09-generative-ui-mcp-apps/**"
       - ".github/workflows/ci.yml"
 
 jobs:
@@ -27,6 +29,30 @@ jobs:
       - run: npm run typecheck
       - name: Run pure embedder & splitter unit tests
         run: npx vitest run test/embed-unit.test.ts
+      - name: Run retrieval eval with deterministic test embedder
+        env:
+          USE_TEST_EMBEDDER: "1"
+        run: npm run eval:retrieval -- --test-embedder --in-memory
+
+  step-09-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-09-generative-ui-mcp-apps
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-09-generative-ui-mcp-apps/package-lock.json
+      - run: npm ci
+      - name: Build self-contained MCP Apps widgets
+        run: npm run build:widgets
+      - name: Typecheck Worker and widgets without .dev.vars
+        run: npm run typecheck
+      - name: Run pure unit tests (embedder, splitter, and widget bundles)
+        run: npx vitest run test/embed-unit.test.ts test/widgets-unit.test.ts
       - name: Run retrieval eval with deterministic test embedder
         env:
           USE_TEST_EMBEDDER: "1"

@@ -1,0 +1,34 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-09",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-04",
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "ai": {
+    "binding": "AI"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-09-auth",
+      "database_id": "5e6f902b-a93e-4aa0-8a05-ffa3d2c8c84d",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "TENANT_SETTINGS",
+      "id": "13b5977a7f564511ad54572552e50cbf"
+    }
+  ],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "11f4846f6f1244989072965fc0a7f603"
+    },
+    {
+      "binding": "HYPERDRIVE_ENTERPRISE",
+      "id": "a303fac58f6546449d0382ee43292992"
+    }
+  ]
+}

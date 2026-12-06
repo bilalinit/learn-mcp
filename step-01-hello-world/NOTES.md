@@ -1,6 +1,6 @@
 # Step 01: Hello World — Notes
 
-- **Live MCP URL:** `https://learn-mcp-step-01.ahmedbilalyt20.workers.dev/mcp`
+- **Live MCP URL:** `c`
 - **Done when:** `learn-mcp-step-01` passes typecheck and the 20-concurrent-request stateless test, is deployed at `/mcp` on Cloudflare Workers, and both `greet` and `get_time` work in Claude and ChatGPT.
 
 ## What I Built
