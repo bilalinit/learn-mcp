@@ -7,7 +7,12 @@ import {
 import { createMcpHandler } from "agents/mcp/server";
 import { env } from "cloudflare:workers";
 import type { EmbedEnvLike } from "./ai/embed";
-import { type AuthInstance, createAuth, resolveBaseUrl } from "./auth/auth";
+import {
+  type AuthEnv,
+  type AuthInstance,
+  createAuth,
+  resolveBaseUrl,
+} from "./auth/auth";
 import {
   CORS_ALLOW_HEADERS,
   CORS_EXPOSE_HEADERS,
@@ -48,7 +53,7 @@ function getTenantContextFromRequest(reqCtx: McpRequestContext): {
   const baseURL =
     typeof extra.baseURL === "string" && extra.baseURL.length > 0
       ? extra.baseURL
-      : resolveBaseUrl(env, "http://localhost");
+      : resolveBaseUrl(env as AuthEnv, "http://localhost");
   return { tenant: extra.tenant, baseURL };
 }
 
@@ -62,15 +67,16 @@ export function createServer(reqCtx: McpRequestContext): McpServer {
     HYPERDRIVE: env.HYPERDRIVE,
     HYPERDRIVE_ENTERPRISE: env.HYPERDRIVE_ENTERPRISE,
   };
+  const authEnv = env as AuthEnv;
   const aiEnv: EmbedEnvLike = {
     AI: env.AI,
-    BETTER_AUTH_URL: env.BETTER_AUTH_URL,
+    BETTER_AUTH_URL: authEnv.BETTER_AUTH_URL,
     USE_TEST_EMBEDDER: (env as unknown as { USE_TEST_EMBEDDER?: string })
       .USE_TEST_EMBEDDER,
   };
 
   let cachedAuth: AuthInstance | undefined;
-  const getAuth = () => (cachedAuth ??= createAuth(env, baseURL));
+  const getAuth = () => (cachedAuth ??= createAuth(authEnv, baseURL));
 
   // Stateless Workers share one module-level handler and InMemoryServerEventBus across the
   // entire isolate. NEVER call module-level `handler.notify.*` from tenant-scoped mutations or
