@@ -20,6 +20,10 @@ This bootcamp is the hands-on companion to [The AI Agent Factory](https://agentf
 - [MCP Apps: build an app](https://modelcontextprotocol.io/extensions/apps/build). Registering `ui://` resources and linking them to tools.
 - [Extensions client support matrix](https://modelcontextprotocol.io/extensions/client-matrix). Which clients render MCP Apps today.
 
+**Optional viewing.** Not required, and it adds nothing to the submission checklist:
+
+- [Generative UI for any agent, anywhere: A2UI, AG-UI, MCP Apps, and more](https://www.youtube.com/watch?v=UsMDkEsR-ok) (Google Cloud Tech, a Google Cloud Next 2026 session; the speakers include Ido Salomon, a co-creator of MCP Apps). A survey of the ways an agent can show an interface, MCP Apps among them, with a comparison of when to use which. Watch it for the MCP Apps part and the comparison. The talk also covers A2UI and AG-UI, which need a chat front end you host yourself. This bootcamp teaches MCP Apps only, on purpose: they render inside the AI apps your clients already use, Claude and ChatGPT, through one open standard, so you build no front end of your own. The other approaches are worth knowing about, but they don't change what you build in this step.
+
 ## Why this step matters
 
 Text is a poor interface for data. MCP Apps is the open standard for interactive UI in MCP: the server ships an HTML/JS app as a `ui://` resource, and the host renders it in a sandboxed frame. Building with the standard `@modelcontextprotocol/ext-apps` APIs, and nothing client-specific, lets one server work in both Claude and ChatGPT.

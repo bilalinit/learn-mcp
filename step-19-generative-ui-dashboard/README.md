@@ -20,6 +20,10 @@ This bootcamp is the hands-on companion to [The AI Agent Factory](https://agentf
 - [MCP Apps: build an app](https://modelcontextprotocol.io/extensions/apps/build). Tool-to-UI linking and widget messaging.
 - [Extensions client support matrix](https://modelcontextprotocol.io/extensions/client-matrix). What renders where.
 
+**Optional viewing.** Not required, and it adds nothing to the submission checklist:
+
+- [Generative UI for any agent, anywhere: A2UI, AG-UI, MCP Apps, and more](https://www.youtube.com/watch?v=UsMDkEsR-ok) (Google Cloud Tech, a Google Cloud Next 2026 session; the speakers include Ido Salomon, a co-creator of MCP Apps). Watch it as background on generative UI beyond this bootcamp, especially the MCP Apps part and the comparison of approaches. The talk also covers A2UI and AG-UI, which need a chat front end you host yourself, so this bootcamp leaves them out on purpose and your dashboard stays an MCP App that works in Claude and ChatGPT. See the note in [step 9](../step-09-generative-ui-mcp-apps/README.md#learn-first).
+
 ## Why this step matters
 
 This is the bootcamp's north star, Generative UI + MCP: an app built around intent instead of navigation. The interface comes out of the user's request, and MCP supplies the tools, data, skills and governance behind it. It is also the last feature the sales server gets: step 20 puts a price on it, and in the step 21 capstone you build a new product from the same parts.
