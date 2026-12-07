@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest";
+import { formatOpenOrderFormText } from "../src/tools/open-order-form";
+import {
+  ORDER_FORM_HTML,
+  ORDERS_TABLE_HTML,
+  SALES_CHART_HTML,
+} from "../src/widgets/bundles.generated";
+import {
+  ORDER_FORM_RESOURCE_URI,
+  ORDERS_TABLE_RESOURCE_URI,
+  SALES_CHART_RESOURCE_URI,
+  WIDGET_RESOURCE_META,
+} from "../src/widgets/resources";
+import {
+  extractToolResultData,
+  isListOrdersPayload,
+  isOrderFormOptionsPayload,
+  isSalesSummaryPayload,
+} from "../widgets/src/shared/payload";
+
+const widgetSourceFiles = import.meta.glob("../widgets/**/*.{ts,tsx,html}", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
+
+const ALLOWED_LITERAL_URL_HOSTS = new Set([
+  "react.dev",
+  "reactjs.org",
+  "www.w3.org",
+  "json-schema.org",
+  "w3.org",
+  "github.com",
+]);
+
+describe("Step 12 MCP Apps widget bundle, CSP, XSS-safety, and fallback unit tests", () => {
+  it("builds self-contained single-file HTML/JS bundles under size budget with strict URL-host allowlist", () => {
+    const bundles: Array<[string, string, string]> = [
+      ["orders-table", ORDERS_TABLE_RESOURCE_URI, ORDERS_TABLE_HTML],
+      ["sales-chart", SALES_CHART_RESOURCE_URI, SALES_CHART_HTML],
+      ["order-form", ORDER_FORM_RESOURCE_URI, ORDER_FORM_HTML],
+    ];
+
+    for (const [name, uri, html] of bundles) {
+      expect(uri.startsWith("ui://stockroom/")).toBe(true);
+      expect(html.toLowerCase()).toContain("<!doctype html>");
+      expect(html).toContain("<script");
+      expect(html).toContain("<style");
+      expect(html.length).toBeGreaterThan(20_000);
+      expect(new TextEncoder().encode(html).length).toBeLessThanOrEqual(750 * 1024);
+      expect(html, `${name} must not call window.openai`).not.toContain("window.openai");
+      expect(html, `${name} must not have external script src`).not.toMatch(/<script[^>]+src=/i);
+      expect(html, `${name} must not have external stylesheet href`).not.toMatch(
+        /<link[^>]+href=["']https?:/i
+      );
+
+      for (const match of html.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
+        const host = match[1]!.toLowerCase();
+        expect(
+          ALLOWED_LITERAL_URL_HOSTS.has(host),
+          `${name} contains disallowed literal URL host "${host}"`
+        ).toBe(true);
+      }
+
+      expect(html, `${name} must not bake tenant or DB data into templates`).not.toMatch(
+        /org_demo_stockroom|stockroom_connector|postgresql:\/\//i
+      );
+    }
+  });
+
+  it("enforces XSS-safe React text rendering, ErrorBoundary coverage, and portable ext-apps APIs across all widget sources", () => {
+    const entries = Object.entries(widgetSourceFiles);
+    expect(entries.length).toBeGreaterThanOrEqual(10);
+
+    for (const [filePath, content] of entries) {
+      expect(content, filePath).not.toContain("dangerouslySetInnerHTML");
+      expect(content, filePath).not.toMatch(/\.innerHTML\s*=/);
+      expect(content, filePath).not.toContain("window.openai");
+      expect(content, filePath).not.toMatch(/\bwindow\.open\s*\(/);
+      expect(content, filePath).not.toMatch(/\beval\s*\(/);
+      expect(content, filePath).not.toContain("useHostFonts");
+      expect(content, filePath).not.toMatch(/sendMessage[\s\S]{0,200}customerName/);
+      expect(content, filePath).not.toMatch(/updateModelContext[\s\S]{0,200}customerName/);
+    }
+  });
+
+  it("defines restrictive CSP metadata, validates structuredContent, and distinguishes noticeText from errorText", () => {
+    expect(WIDGET_RESOURCE_META).toEqual({
+      prefersBorder: true,
+      csp: {
+        connectDomains: [],
+        resourceDomains: [],
+        baseUriDomains: [],
+      },
+    });
+
+    const parsedStructured = extractToolResultData(
+      {
+        content: [{ type: "text", text: "Orders summary" }],
+        structuredContent: {
+          companyId: "org_a",
+          companyName: "Company A",
+          seeded: true,
+          returned: 0,
+          hasMore: false,
+          orders: [],
+          summary: "0 orders",
+        },
+      },
+      isListOrdersPayload
+    );
+    expect(parsedStructured.errorText).toBeNull();
+    expect(parsedStructured.noticeText).toBeNull();
+    expect(parsedStructured.data?.companyId).toBe("org_a");
+
+    const invalidShape = extractToolResultData(
+      {
+        content: [{ type: "text", text: "Bad shape" }],
+        structuredContent: { unexpected: true },
+      },
+      isSalesSummaryPayload
+    );
+    expect(invalidShape).toEqual({
+      data: null,
+      errorText: "Received an unexpected structured payload from the server.",
+      noticeText: null,
+    });
+
+    const parsedError = extractToolResultData<{ orderId: string }>({
+      isError: true,
+      content: [{ type: "text", text: "Forbidden (403)" }],
+    });
+    expect(parsedError).toEqual({
+      data: null,
+      errorText: "Forbidden (403)",
+      noticeText: null,
+    });
+
+    const parsedPlainFallback = extractToolResultData<{ orderId: string }>({
+      content: [{ type: "text", text: "Plain text summary without structuredContent" }],
+    });
+    expect(parsedPlainFallback).toEqual({
+      data: null,
+      errorText: null,
+      noticeText: "Plain text summary without structuredContent",
+    });
+
+    expect(
+      isOrderFormOptionsPayload({
+        companyId: "org_a",
+        companyName: "Company A",
+        seeded: true,
+        defaultOrderDate: "2026-12-06",
+        defaultStatus: "pending",
+        customers: [],
+        products: [],
+        summary: "ok",
+      })
+    ).toBe(true);
+
+    const text = formatOpenOrderFormText({
+      companyId: "org_a",
+      companyName: "Company A",
+      seeded: true,
+      defaultOrderDate: "2026-12-06",
+      defaultStatus: "pending",
+      customers: [{ customerId: "cust_1", name: "Lahore Mart", city: "Lahore" }],
+      products: [
+        {
+          productId: "prod_1",
+          sku: "SKU-101",
+          name: "Basmati Rice 25kg",
+          catalogPrice: 38,
+        },
+      ],
+      customersTruncated: true,
+      productsTruncated: false,
+      summary: "[Company A] Order form ready.",
+    });
+    expect(text).toContain("Customers (1, truncated): Lahore Mart [cust_1], ...");
+    expect(text).toContain("SKU-101 Basmati Rice 25kg [prod_1] ($38.00)");
+  });
+});
