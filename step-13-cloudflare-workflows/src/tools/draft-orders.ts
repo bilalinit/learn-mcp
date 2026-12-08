@@ -1,0 +1,596 @@
+import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import type { TenantContext } from "../auth/tenant";
+import { parseIsoDateString } from "../db/format";
+import {
+  CREATABLE_ORDER_STATUSES,
+  createOrderForTenant,
+  createdOrderItemSchema,
+} from "../db/orders";
+import type { TenantDatabaseBindings } from "../db/router";
+import { logTenantError } from "../db/redact";
+import type { UserState } from "../do/user-state";
+import {
+  buildOrderIdForDraft,
+  DRAFT_ENTITY_ID_REGEX,
+  getUserStateStub,
+  MAX_DRAFT_ID_FIELD_LENGTH,
+  MAX_DRAFT_ITEM_QUANTITY,
+  MAX_DRAFT_ITEMS,
+  type DraftOrderState,
+} from "../do/user-state-helpers";
+import { formatCreateOrderText } from "./create-order";
+import {
+  enforceWriteRateLimit,
+  executeForLiveTenantInPostgres,
+  resolveLiveTenantForTool,
+  toolError,
+} from "./errors";
+
+const draftItemSchema = z.strictObject({
+  productId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_DRAFT_ID_FIELD_LENGTH)
+    .regex(
+      DRAFT_ENTITY_ID_REGEX,
+      "productId may contain only letters, digits, '.', '_', or '-'."
+    )
+    .describe("ID of an active catalog product belonging to your company."),
+  quantity: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_DRAFT_ITEM_QUANTITY)
+    .describe(
+      `Integer quantity (1 to ${MAX_DRAFT_ITEM_QUANTITY}, or 0 with mode="set" to remove the item).`
+    ),
+});
+
+const draftOutputShape = z.object({
+  draftId: z.string(),
+  version: z.number().int().min(1),
+  customerId: z.string().optional(),
+  orderDate: z.string().optional(),
+  status: z.enum(CREATABLE_ORDER_STATUSES),
+  items: z.array(
+    z.object({
+      productId: z.string(),
+      quantity: z.number().int().min(1),
+    })
+  ),
+  updatedAt: z.string(),
+  expiresAt: z.string(),
+});
+
+function summarizeDraft(tenant: TenantContext, draft: DraftOrderState): string {
+  const totalQty = draft.items.reduce((sum, item) => sum + item.quantity, 0);
+  const lines =
+    draft.items.length === 0
+      ? ["(no line items yet)"]
+      : draft.items.map((item) => `- ${item.productId}: qty ${item.quantity}`);
+  return [
+    `[${tenant.companyName}] Draft ${draft.draftId} (${draft.status}, customer=${draft.customerId ?? "unset"}${draft.orderDate ? `, orderDate=${draft.orderDate}` : ""})`,
+    `Items (${draft.items.length} line(s), ${totalQty} unit(s)):`,
+    ...lines,
+    `Auto-expires if untouched until ${draft.expiresAt}.`,
+  ].join("\n");
+}
+
+function getStubOrError(
+  userStateNamespace: DurableObjectNamespace<UserState> | undefined,
+  tenant: TenantContext
+) {
+  try {
+    return {
+      ok: true as const,
+      stub: getUserStateStub(userStateNamespace, tenant),
+    };
+  } catch (error) {
+    logTenantError("Missing USER_STATE Durable Object binding:", tenant, error);
+    return {
+      ok: false as const,
+      result: toolError(
+        "User state Durable Object binding (USER_STATE) is not configured."
+      ),
+    };
+  }
+}
+
+/**
+ * Register the four per-user draft order tools backed by the `UserState`
+ * Durable Object (`add_to_draft`, `view_draft`, `clear_draft`, `submit_draft`).
+ */
+export function registerDraftOrderTools(
+  server: McpServer,
+  db: D1Database,
+  bindings: TenantDatabaseBindings,
+  userStateNamespace: DurableObjectNamespace<UserState> | undefined,
+  tenant: TenantContext
+): void {
+  server.registerTool(
+    "add_to_draft",
+    {
+      title: "Add to Draft Order",
+      description:
+        "Add or update line items, customerId, orderDate, or status on the signed-in user's strongly consistent draft order in UserState (Durable Object). Refreshes the 24-hour inactivity cleanup alarm on every update. Consumes 1 write-tool quota call (limit 20/min).",
+      inputSchema: z.strictObject({
+        customerId: z
+          .string()
+          .trim()
+          .min(1)
+          .max(MAX_DRAFT_ID_FIELD_LENGTH)
+          .regex(
+            DRAFT_ENTITY_ID_REGEX,
+            "customerId may contain only letters, digits, '.', '_', or '-'."
+          )
+          .optional()
+          .describe("Optional customer ID belonging to your company."),
+        orderDate: z
+          .string()
+          .trim()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD date.")
+          .optional()
+          .describe("Optional order date in YYYY-MM-DD format."),
+        status: z
+          .enum(CREATABLE_ORDER_STATUSES)
+          .optional()
+          .describe("Optional order status (pending or confirmed)."),
+        items: z
+          .array(draftItemSchema)
+          .min(1)
+          .max(MAX_DRAFT_ITEMS)
+          .optional()
+          .describe("Line items to add or update on the draft (1 to 25 lines)."),
+        mode: z
+          .enum(["add", "set"])
+          .default("add")
+          .describe(
+            "How to apply items: 'add' (default) increments quantities for matching productIds; 'set' sets the exact quantity (use quantity 0 with 'set' to remove a single item)."
+          ),
+      }),
+      outputSchema: z.object({
+        companyId: z.string(),
+        companyName: z.string(),
+        userId: z.string(),
+        draft: draftOutputShape,
+        itemCount: z.number().int().min(0),
+        totalQuantity: z.number().int().min(0),
+        summary: z.string(),
+      }),
+      annotations: {
+        title: "Add to Draft Order",
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ customerId, orderDate, status, items, mode }) => {
+      const authorized = await resolveLiveTenantForTool(db, tenant);
+      if (!authorized.ok) {
+        return authorized.result;
+      }
+      const live = authorized.tenant;
+
+      const rate = await enforceWriteRateLimit(userStateNamespace, live);
+      if (!rate.ok) {
+        return rate.result;
+      }
+
+      if (
+        customerId === undefined &&
+        orderDate === undefined &&
+        status === undefined &&
+        items === undefined
+      ) {
+        return toolError(
+          "Provide at least one field to update the draft: customerId, orderDate, status, or items."
+        );
+      }
+
+      if (orderDate !== undefined && !parseIsoDateString(orderDate)) {
+        return toolError(
+          `Invalid orderDate "${orderDate}". Expected a valid YYYY-MM-DD calendar date.`
+        );
+      }
+
+      if (items) {
+        const seen = new Set<string>();
+        for (const item of items) {
+          if (mode === "add" && item.quantity === 0) {
+            return toolError(
+              `Quantity 0 for product "${item.productId}" is only allowed with mode="set" to remove that item.`
+            );
+          }
+          if (seen.has(item.productId)) {
+            return toolError(
+              `Duplicate productId "${item.productId}" in a single add_to_draft call. Combine quantities into one line per productId.`
+            );
+          }
+          seen.add(item.productId);
+        }
+      }
+
+      const resolvedStub = getStubOrError(userStateNamespace, live);
+      if (!resolvedStub.ok) {
+        return resolvedStub.result;
+      }
+
+      try {
+        const result = await resolvedStub.stub.upsertDraft({
+          customerId,
+          orderDate,
+          status,
+          items,
+          mode,
+        });
+        if (!result.ok) {
+          return toolError(result.message);
+        }
+
+        const draft = result.draft;
+        const totalQuantity = draft.items.reduce(
+          (sum, item) => sum + item.quantity,
+          0
+        );
+        const summary = summarizeDraft(live, draft);
+        const output = {
+          companyId: live.orgId,
+          companyName: live.companyName,
+          userId: live.userId,
+          draft,
+          itemCount: draft.items.length,
+          totalQuantity,
+          summary,
+        };
+
+        return {
+          content: [{ type: "text", text: summary }],
+          structuredContent: output,
+        };
+      } catch (error) {
+        logTenantError("Failed to update UserState draft:", live, error);
+        return toolError(
+          "Temporary user-state error while updating your draft order. Please retry in a moment."
+        );
+      }
+    }
+  );
+
+  server.registerTool(
+    "view_draft",
+    {
+      title: "View Draft Order",
+      description:
+        "Read-only view of the signed-in user's current draft order in UserState (Durable Object). Does not consume write rate-limit quota.",
+      inputSchema: z.strictObject({}),
+      outputSchema: z.object({
+        companyId: z.string(),
+        companyName: z.string(),
+        userId: z.string(),
+        hasDraft: z.boolean(),
+        draft: draftOutputShape.optional(),
+        itemCount: z.number().int().min(0),
+        totalQuantity: z.number().int().min(0),
+        summary: z.string(),
+      }),
+      annotations: {
+        title: "View Draft Order",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async () => {
+      const authorized = await resolveLiveTenantForTool(db, tenant);
+      if (!authorized.ok) {
+        return authorized.result;
+      }
+      const live = authorized.tenant;
+
+      const resolvedStub = getStubOrError(userStateNamespace, live);
+      if (!resolvedStub.ok) {
+        return resolvedStub.result;
+      }
+
+      try {
+        const draft = await resolvedStub.stub.getDraft();
+        if (!draft) {
+          const summary = `[${live.companyName}] You have no active draft order.`;
+          return {
+            content: [{ type: "text", text: summary }],
+            structuredContent: {
+              companyId: live.orgId,
+              companyName: live.companyName,
+              userId: live.userId,
+              hasDraft: false,
+              itemCount: 0,
+              totalQuantity: 0,
+              summary,
+            },
+          };
+        }
+
+        const totalQuantity = draft.items.reduce(
+          (sum, item) => sum + item.quantity,
+          0
+        );
+        const summary = summarizeDraft(live, draft);
+        return {
+          content: [{ type: "text", text: summary }],
+          structuredContent: {
+            companyId: live.orgId,
+            companyName: live.companyName,
+            userId: live.userId,
+            hasDraft: true,
+            draft,
+            itemCount: draft.items.length,
+            totalQuantity,
+            summary,
+          },
+        };
+      } catch (error) {
+        logTenantError("Failed to read UserState draft:", live, error);
+        return toolError(
+          "Temporary user-state error while reading your draft order. Please retry in a moment."
+        );
+      }
+    }
+  );
+
+  server.registerTool(
+    "clear_draft",
+    {
+      title: "Clear Draft Order",
+      description:
+        "Clear the signed-in user's current draft order from UserState and cancel its 24-hour cleanup alarm. Consumes 1 write-tool quota call (limit 20/min).",
+      inputSchema: z.strictObject({}),
+      outputSchema: z.object({
+        companyId: z.string(),
+        companyName: z.string(),
+        userId: z.string(),
+        cleared: z.boolean(),
+        previousDraftId: z.string().optional(),
+        summary: z.string(),
+      }),
+      annotations: {
+        title: "Clear Draft Order",
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async () => {
+      const authorized = await resolveLiveTenantForTool(db, tenant);
+      if (!authorized.ok) {
+        return authorized.result;
+      }
+      const live = authorized.tenant;
+
+      const rate = await enforceWriteRateLimit(userStateNamespace, live);
+      if (!rate.ok) {
+        return rate.result;
+      }
+
+      const resolvedStub = getStubOrError(userStateNamespace, live);
+      if (!resolvedStub.ok) {
+        return resolvedStub.result;
+      }
+
+      try {
+        const cleared = await resolvedStub.stub.clearDraft();
+        const summary = cleared.cleared
+          ? `[${live.companyName}] Cleared draft order ${cleared.previousDraftId}.`
+          : `[${live.companyName}] No active draft order to clear.`;
+        return {
+          content: [{ type: "text", text: summary }],
+          structuredContent: {
+            companyId: live.orgId,
+            companyName: live.companyName,
+            userId: live.userId,
+            cleared: cleared.cleared,
+            ...(cleared.previousDraftId
+              ? { previousDraftId: cleared.previousDraftId }
+              : {}),
+            summary,
+          },
+        };
+      } catch (error) {
+        logTenantError("Failed to clear UserState draft:", live, error);
+        return toolError(
+          "Temporary user-state error while clearing your draft order. Please retry in a moment."
+        );
+      }
+    }
+  );
+
+  server.registerTool(
+    "submit_draft",
+    {
+      title: "Submit Draft Order",
+      description:
+        "Confirm customer, items, and quantities with the user before calling. Validate the signed-in user's non-empty draft order in UserState, save it to Neon PostgreSQL idempotently (using the draft ID and version so bare retries do not create duplicate orders), and clear the draft only after the Neon write succeeds. Consumes 1 write-tool quota call (limit 20/min).",
+      inputSchema: z.strictObject({
+        customerId: z
+          .string()
+          .trim()
+          .min(1)
+          .max(MAX_DRAFT_ID_FIELD_LENGTH)
+          .regex(
+            DRAFT_ENTITY_ID_REGEX,
+            "customerId may contain only letters, digits, '.', '_', or '-'."
+          )
+          .optional()
+          .describe(
+            "Optional customer ID to set or override on the draft right before submission."
+          ),
+        orderDate: z
+          .string()
+          .trim()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD date.")
+          .optional()
+          .describe("Optional order date (YYYY-MM-DD) override."),
+        status: z
+          .enum(CREATABLE_ORDER_STATUSES)
+          .optional()
+          .describe("Optional order status (pending or confirmed) override."),
+      }),
+      outputSchema: z.object({
+        companyId: z.string(),
+        companyName: z.string(),
+        draftId: z.string(),
+        orderId: z.string(),
+        orderDate: z.string(),
+        status: z.enum(CREATABLE_ORDER_STATUSES),
+        customerId: z.string(),
+        customerName: z.string(),
+        lineCount: z.number().int().min(1),
+        totalQuantity: z.number().int().min(1),
+        orderTotal: z.number().min(0),
+        items: z.array(createdOrderItemSchema),
+        deduplicated: z.boolean(),
+        draftCleared: z.boolean(),
+        summary: z.string(),
+      }),
+      annotations: {
+        title: "Submit Draft Order",
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ customerId, orderDate, status }) => {
+      const authorized = await resolveLiveTenantForTool(db, tenant);
+      if (!authorized.ok) {
+        return authorized.result;
+      }
+      const live = authorized.tenant;
+
+      const rate = await enforceWriteRateLimit(userStateNamespace, live);
+      if (!rate.ok) {
+        return rate.result;
+      }
+
+      const resolvedStub = getStubOrError(userStateNamespace, live);
+      if (!resolvedStub.ok) {
+        return resolvedStub.result;
+      }
+
+      let draft: DraftOrderState | null;
+      try {
+        draft = await resolvedStub.stub.getDraft();
+      } catch (error) {
+        logTenantError("Failed to read UserState draft for submit:", live, error);
+        return toolError(
+          "Temporary user-state error while loading your draft order. Please retry in a moment."
+        );
+      }
+
+      if (!draft || draft.items.length === 0) {
+        return toolError(
+          "Your draft order is empty. Call add_to_draft with at least one product item before calling submit_draft."
+        );
+      }
+
+      const finalCustomerId = customerId ?? draft.customerId;
+      if (!finalCustomerId) {
+        return toolError(
+          "Draft order is missing customerId. Provide customerId in add_to_draft or submit_draft before submitting."
+        );
+      }
+
+      const finalOrderDate = orderDate ?? draft.orderDate;
+      if (finalOrderDate !== undefined && !parseIsoDateString(finalOrderDate)) {
+        return toolError(
+          `Invalid orderDate "${finalOrderDate}". Expected a valid YYYY-MM-DD calendar date.`
+        );
+      }
+
+      const finalStatus = status ?? draft.status ?? "pending";
+      const idempotencyOrderId = buildOrderIdForDraft(
+        draft.draftId,
+        draft.version
+      );
+
+      const outcome = await executeForLiveTenantInPostgres(
+        db,
+        bindings,
+        live,
+        "submitting draft order",
+        (client, verifiedLive) =>
+          createOrderForTenant(client, verifiedLive, {
+            customerId: finalCustomerId,
+            orderDate: finalOrderDate,
+            status: finalStatus,
+            items: draft.items,
+            idempotencyOrderId,
+          }),
+        {
+          transientRetryHint:
+            "Your draft was preserved in UserState; retry submit_draft safely without creating duplicate orders.",
+        }
+      );
+
+      if (!outcome.ok) {
+        return outcome.result;
+      }
+      if (!outcome.data.ok) {
+        return toolError(outcome.data.message);
+      }
+
+      const saved = outcome.data.data;
+      let draftCleared = false;
+      try {
+        const clearRes = await resolvedStub.stub.clearDraftIfMatches(
+          draft.draftId,
+          draft.version
+        );
+        draftCleared = clearRes.cleared;
+      } catch (error) {
+        logTenantError(
+          "Failed to clear UserState draft after Neon commit:",
+          live,
+          error
+        );
+      }
+
+      const partialClearNote = draftCleared
+        ? ""
+        : " Notice: the order was created from the draft at submission, but the draft still holds newer unsubmitted changes. Call view_draft to inspect the remaining draft before submitting again.";
+
+      const summary = `${saved.summary}${partialClearNote}`;
+      const output = {
+        companyId: saved.companyId,
+        companyName: saved.companyName,
+        draftId: draft.draftId,
+        orderId: saved.orderId,
+        orderDate: saved.orderDate,
+        status: saved.status,
+        customerId: saved.customerId,
+        customerName: saved.customerName,
+        lineCount: saved.lineCount,
+        totalQuantity: saved.totalQuantity,
+        orderTotal: saved.orderTotal,
+        items: saved.items,
+        deduplicated: Boolean(saved.alreadyExisted),
+        draftCleared,
+        summary,
+      };
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: `${formatCreateOrderText(saved)}${partialClearNote}`,
+          },
+        ],
+        structuredContent: output,
+      };
+    }
+  );
+}
