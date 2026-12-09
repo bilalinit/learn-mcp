@@ -1,0 +1,285 @@
+import {
+  type AuthEnv,
+  lookupCompanyMemberStatus,
+  lookupTenantRoutingStatusInDb,
+} from "../auth/auth";
+import { validateTenantSegment } from "../auth/tenant";
+import { DatabaseConfigurationError, forTenant } from "../db/client";
+import {
+  markOrderImportRefusedInDb,
+  processOrderImportBatchInDb,
+  recordDeadLetteredImportRowsInDb,
+  recordFailedImportBatchRowsInDb,
+} from "../db/imports";
+import { logTenantError } from "../db/redact";
+import {
+  forRoutedTenant,
+  resolveTenantHyperdrive,
+  type TenantDatabaseBindings,
+} from "../db/router";
+import { publishEventSeqs } from "../events/outbox-publisher";
+import {
+  ORDER_IMPORT_DLQ_NAME,
+  type OrderImportBatchMessage,
+  classifyQueueError,
+  extractPgErrorCode,
+  orderImportBatchMessageSchema,
+} from "./types";
+
+function parseValidatedBatchMessage(
+  rawBody: unknown
+): OrderImportBatchMessage | null {
+  const parsed = orderImportBatchMessageSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return null;
+  }
+  const data = parsed.data;
+  try {
+    validateTenantSegment("importId", data.importId);
+    validateTenantSegment("orgId", data.tenantEnvelope.orgId);
+    validateTenantSegment("userId", data.tenantEnvelope.userId);
+    validateTenantSegment("requestId", data.tenantEnvelope.requestId);
+  } catch {
+    return null;
+  }
+  return data;
+}
+
+async function handleMainQueueMessage(
+  msg: Message<unknown>,
+  payload: OrderImportBatchMessage,
+  envArg: AuthEnv,
+  bindings: TenantDatabaseBindings
+): Promise<void> {
+  const {
+    tenantEnvelope: envelope,
+    importId,
+    rows,
+    defaultOrderDate,
+    batchIndex,
+    totalBatches,
+  } = payload;
+
+  try {
+    // Re-check live D1 membership, role, and tenant configuration before touching Neon.
+    const memberStatus = await lookupCompanyMemberStatus(
+      envArg.DB,
+      envelope.userId,
+      envelope.orgId,
+      envelope.requestId
+    );
+
+    if (memberStatus.kind === "invalid_config") {
+      throw new DatabaseConfigurationError(memberStatus.reason);
+    }
+
+    if (memberStatus.kind === "not_member") {
+      const routingStatus = await lookupTenantRoutingStatusInDb(
+        envArg.DB,
+        envelope.orgId
+      );
+      if (routingStatus.kind === "invalid_config") {
+        throw new DatabaseConfigurationError(routingStatus.reason);
+      }
+      if (routingStatus.kind === "ok") {
+        const hyperdrive = resolveTenantHyperdrive(bindings, routingStatus);
+        await forTenant(hyperdrive, envelope.orgId, (client) =>
+          markOrderImportRefusedInDb(client, {
+            orgId: envelope.orgId,
+            userId: envelope.userId,
+            importId,
+            reason:
+              "Refused at run time: importing user is no longer an active member of this company.",
+          })
+        );
+      }
+      msg.ack();
+      return;
+    }
+
+    const liveTenant = memberStatus.tenant;
+    if (liveTenant.role !== "admin") {
+      await forRoutedTenant(bindings, liveTenant, (client) =>
+        markOrderImportRefusedInDb(client, {
+          orgId: liveTenant.orgId,
+          userId: liveTenant.userId,
+          importId,
+          reason: `Refused at run time: importing user no longer holds the admin role required to import orders (current role: "${liveTenant.role}").`,
+        })
+      );
+      msg.ack();
+      return;
+    }
+
+    const outcome = await forRoutedTenant(bindings, liveTenant, (client) =>
+      processOrderImportBatchInDb(client, {
+        orgId: liveTenant.orgId,
+        userId: liveTenant.userId,
+        importId,
+        rows,
+        defaultOrderDate,
+        batchIndex,
+        totalBatches,
+      })
+    );
+    // Step 15: publish any events this batch committed (post-commit,
+    // best-effort) before acking the import message.
+    if (outcome.kind === "processed") {
+      await publishEventSeqs(envArg.EVENTS_QUEUE, liveTenant, outcome.eventSeqs);
+    }
+    msg.ack();
+  } catch (error) {
+    logTenantError(
+      "Error processing order import queue message:",
+      {
+        orgId: envelope.orgId,
+        userId: envelope.userId,
+        requestId: envelope.requestId,
+      },
+      error
+    );
+
+    const disposition = classifyQueueError(error);
+    if (disposition === "permanent_data") {
+      const pgCode = extractPgErrorCode(error) ?? "PG";
+      try {
+        const routingStatus = await lookupTenantRoutingStatusInDb(
+          envArg.DB,
+          envelope.orgId
+        );
+        if (routingStatus.kind === "ok") {
+          const hyperdrive = resolveTenantHyperdrive(bindings, routingStatus);
+          await forTenant(hyperdrive, envelope.orgId, (client) =>
+            recordFailedImportBatchRowsInDb(client, {
+              orgId: envelope.orgId,
+              userId: envelope.userId,
+              importId,
+              rowNumbers: rows.map((r) => r.rowNumber),
+              reason: `Permanent database data or constraint error [${pgCode}]; batch rows could not be imported.`,
+              batchIndex,
+              totalBatches,
+            })
+          );
+        }
+        msg.ack();
+      } catch (inlineRecordErr) {
+        logTenantError(
+          "Failed to record permanent queue batch failure inline:",
+          {
+            orgId: envelope.orgId,
+            userId: envelope.userId,
+            requestId: envelope.requestId,
+          },
+          inlineRecordErr
+        );
+        if (classifyQueueError(inlineRecordErr) === "retryable") {
+          msg.retry();
+        } else {
+          msg.ack();
+        }
+      }
+      return;
+    }
+
+    if (disposition === "permanent_config") {
+      msg.ack();
+      return;
+    }
+
+    // Default for transient and unknown/unlisted errors: retry (bounded by max_retries + DLQ).
+    msg.retry();
+  }
+}
+
+async function handleDlqMessage(
+  msg: Message<unknown>,
+  payload: OrderImportBatchMessage,
+  envArg: AuthEnv,
+  bindings: TenantDatabaseBindings
+): Promise<void> {
+  const {
+    tenantEnvelope: envelope,
+    importId,
+    rows,
+    batchIndex,
+    totalBatches,
+  } = payload;
+
+  try {
+    const routingStatus = await lookupTenantRoutingStatusInDb(
+      envArg.DB,
+      envelope.orgId
+    );
+    if (routingStatus.kind === "invalid_config") {
+      throw new DatabaseConfigurationError(routingStatus.reason);
+    }
+    if (routingStatus.kind === "not_found") {
+      msg.ack();
+      return;
+    }
+
+    const hyperdrive = resolveTenantHyperdrive(bindings, routingStatus);
+    await forTenant(hyperdrive, envelope.orgId, (client) =>
+      recordDeadLetteredImportRowsInDb(client, {
+        orgId: envelope.orgId,
+        userId: envelope.userId,
+        importId,
+        rowNumbers: rows.map((r) => r.rowNumber),
+        reason:
+          "Dead-lettered after exhausting queue retries. Verify customers, products, and database availability before re-importing these rows.",
+        batchIndex,
+        totalBatches,
+      })
+    );
+    msg.ack();
+  } catch (error) {
+    logTenantError(
+      "Error processing dead-lettered order import message:",
+      {
+        orgId: envelope.orgId,
+        userId: envelope.userId,
+        requestId: envelope.requestId,
+      },
+      error
+    );
+
+    if (classifyQueueError(error) === "retryable") {
+      msg.retry();
+      return;
+    }
+
+    msg.ack();
+  }
+}
+
+/**
+ * Process a Cloudflare Queue batch for both the primary order-imports queue
+ * and its dead-letter queue (`learn-mcp-step-15-order-imports-dlq`).
+ */
+export async function handleOrderImportQueueBatch(
+  batch: MessageBatch<unknown>,
+  envArg: AuthEnv
+): Promise<void> {
+  const bindings: TenantDatabaseBindings = {
+    HYPERDRIVE: envArg.HYPERDRIVE,
+    HYPERDRIVE_ENTERPRISE: envArg.HYPERDRIVE_ENTERPRISE,
+  };
+  const isDlq = batch.queue === ORDER_IMPORT_DLQ_NAME;
+
+  for (const msg of batch.messages) {
+    const payload = parseValidatedBatchMessage(msg.body);
+    if (!payload) {
+      console.error(
+        `Discarding malformed queue message on "${batch.queue}" (id=${msg.id}).`
+      );
+      msg.ack();
+      continue;
+    }
+
+    if (isDlq) {
+      await handleDlqMessage(msg, payload, envArg, bindings);
+    } else {
+      await handleMainQueueMessage(msg, payload, envArg, bindings);
+    }
+  }
+}
