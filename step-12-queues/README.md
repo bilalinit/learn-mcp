@@ -118,7 +118,7 @@ Add get_import_status, which returns rows done, rows failed with reasons, and wh
 **7. Deploy and test.**
 
 ```text
-Deploy, then give me a sample CSV with a few deliberately bad rows and prompts to try in Claude and ChatGPT that import it and check on it until it finishes. Show me how to look at the queue and the dead-letter queue in the Cloudflare dashboard.
+Deploy, then give me a sample CSV with a few deliberately bad rows and prompts to try in Claude and ChatGPT that import it and check on it until it finishes. Show me the backlog of the queue and the dead-letter queue with cf (npx cf queues metrics get).
 ```
 
 ## Testing targets

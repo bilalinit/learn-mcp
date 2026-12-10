@@ -65,7 +65,7 @@ A `generate_sales_report` Workflow that reads a year of Neon sales data in pages
 4. Starting it from a tool and checking its status
 5. Waiting for approval with `step.waitForEvent`
 6. Retries, idempotency and per-user scoping
-7. Limits, pricing and watching runs in the Cloudflare dashboard
+7. Limits, pricing and watching runs with cf
 8. Testing in Claude and ChatGPT
 
 ## Prerequisites
@@ -112,7 +112,7 @@ Add a final publish step that waits for an approval event with step.waitForEvent
 **6. Deploy and test.**
 
 ```text
-Deploy, then give me prompts to try in Claude and ChatGPT that start a report, check on it until it finishes, and approve it. Show me where to watch the runs in the Cloudflare dashboard, and how to test that a failed step is retried.
+Deploy, then give me prompts to try in Claude and ChatGPT that start a report, check on it until it finishes, and approve it. Show me how to watch the runs with cf (npx cf workflows instances list, then get for one run), and how to test that a failed step is retried.
 ```
 
 ## Testing targets

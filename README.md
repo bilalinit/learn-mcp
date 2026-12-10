@@ -378,6 +378,18 @@ Four hands-on programs follow *[The AI Agent Factory](https://agentfactory.panav
 
 The book's [Practise in a bootcamp](https://agentfactory.panaversity.org/how-to-use-this-book/#practise-in-a-bootcamp) says which one fits you. All four ask you to read [Sell the work, not the software](https://agentfactory.panaversity.org/from-skills-to-income/sell-the-work-not-the-software/).
 
+### Three tracks, one AI workforce business
+
+Most AI courses teach you to build agents. *The AI Agent Factory* teaches you to build an AI workforce business, and three of these programs are its three tracks:
+
+| Track | The outcome | Built on | Program |
+| --- | --- | --- | --- |
+| 1 | **Build what AI Workers use.** | MCP Apps on Cloudflare | **Build and Sell MCP Apps: The CCDV-F Bootcamp Part I** (you are here) |
+| 2 | **Build AI Workers for enterprises.** | Claude Managed Agents | [Build and Sell Self Improving AI Workers: The CCDV-F Bootcamp Part II](https://github.com/panaversity/learn-self-improving-workers) |
+| 3 | **Build your own AI-native services company.** | Cloudflare and Pi Durable | [The AI-Native Founders Academy](https://github.com/panaversity/learn-ai-native-startup) |
+
+You are on track 1. **Next:** track 2, [Build and Sell Self Improving AI Workers: The CCDV-F Bootcamp Part II](https://github.com/panaversity/learn-self-improving-workers), where you build the AI Worker that uses what you built here.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

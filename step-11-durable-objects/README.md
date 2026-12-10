@@ -116,7 +116,7 @@ Set an alarm in UserState that clears a draft left untouched for 24 hours. Expla
 **7. Deploy and test.**
 
 ```text
-Deploy, then give me prompts to try in Claude and ChatGPT that build a draft order over several messages, submit it, and trigger the rate limit. Some clients run "parallel" calls one after another while the limit refills, so ask for enough calls to pass it at that pace, and prove the limit in a unit test with truly simultaneous calls. Show me where to see the Durable Object in the Cloudflare dashboard.
+Deploy, then give me prompts to try in Claude and ChatGPT that build a draft order over several messages, submit it, and trigger the rate limit. Some clients run "parallel" calls one after another while the limit refills, so ask for enough calls to pass it at that pace, and prove the limit in a unit test with truly simultaneous calls. Show me the Durable Object namespace with cf (npx cf durable-objects namespaces list).
 ```
 
 ## Testing targets
