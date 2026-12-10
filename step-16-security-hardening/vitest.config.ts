@@ -137,6 +137,7 @@ const PURE_UNIT_TEST_FILES = new Set([
   "test/workflows-unit.test.ts",
   "test/tasks-unit.test.ts",
   "test/events-unit.test.ts",
+  "test/security-unit.test.ts",
 ]);
 
 function isPureUnitOnlyInvocation(): boolean {
