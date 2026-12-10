@@ -138,6 +138,9 @@ const PURE_UNIT_TEST_FILES = new Set([
   "test/tasks-unit.test.ts",
   "test/events-unit.test.ts",
   "test/security-unit.test.ts",
+  "test/eval-unit.test.ts",
+  "test/audit-unit.test.ts",
+  "test/trace-unit.test.ts",
 ]);
 
 function isPureUnitOnlyInvocation(): boolean {
@@ -176,9 +179,7 @@ export default defineConfig(async () => {
     testHyperdriveEnterpriseUrl,
   } = resolveTestDatabases(stepDir);
 
-  // @cloudflare/vitest-plugin calls Wrangler's applyHyperdriveEnvVars while parsing
-  // wrangler.jsonc; bind the dedicated test-branch connector URLs here so Vitest
-  // never falls back to .env (dev) or requires localConnectionString in wrangler.jsonc.
+  // Bind the dedicated test connector URLs so Vitest never uses the dev database.
   process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE = testHyperdriveUrl;
   process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE =
     testHyperdriveEnterpriseUrl;
@@ -191,7 +192,7 @@ export default defineConfig(async () => {
     },
     plugins: [
       cloudflareTest({
-        wrangler: { configPath: "./wrangler.jsonc" },
+        config: true,
         remoteBindings: false,
         miniflare: {
           hyperdrives: {

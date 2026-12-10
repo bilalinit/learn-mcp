@@ -267,7 +267,7 @@ describe("Step 17 Skills over MCP pure unit tests", () => {
           role: "member",
           tier: "shared",
           dbBindingName: "HYPERDRIVE",
-          requestId: "req_fallback_123",
+          requestId: "66409860-80cf-40ee-8eb7-0a6aa54a8c6f",
           userName: "Member Fallback",
           companyName: "Fallback Co",
         }
@@ -286,9 +286,9 @@ describe("Step 17 Skills over MCP pure unit tests", () => {
         source.get(COMPANY_PLAYBOOK_URI, {} as never)
       ).rejects.toThrow(ProtocolError);
 
-      const logged = errSpy.mock.calls.flat().map(String).join(" ");
-      expect(logged).toContain("org_fallback_test");
-      expect(logged).toContain("req_fallback_123");
+      const logged = JSON.stringify(errSpy.mock.calls);
+      expect(logged).not.toContain("org_fallback_test");
+      expect(logged).toContain("66409860-80cf-40ee-8eb7-0a6aa54a8c6f");
       expect(logged).not.toContain("TopSecretPass");
     } finally {
       errSpy.mockRestore();

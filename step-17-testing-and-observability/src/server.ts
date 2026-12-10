@@ -54,44 +54,23 @@ import { registerWidgetResources } from "./widgets/resources";
 import { registerSkillsExtension } from "./skills/extension";
 import { registerUpdateCompanyPlaybookTool } from "./tools/update-company-playbook";
 
-type _Assert<T extends true> = T;
-type _BindingsMatchWrangler = _Assert<
-  Env["DB"] extends AuthEnv["DB"]
-    ? NonNullable<AuthEnv["TENANT_SETTINGS"]> extends Env["TENANT_SETTINGS"]
-      ? Env["TENANT_SETTINGS"] extends NonNullable<AuthEnv["TENANT_SETTINGS"]>
-        ? NonNullable<AuthEnv["HYPERDRIVE"]> extends Env["HYPERDRIVE"]
-          ? Env["HYPERDRIVE"] extends NonNullable<AuthEnv["HYPERDRIVE"]>
-            ? NonNullable<AuthEnv["HYPERDRIVE_ENTERPRISE"]> extends Env["HYPERDRIVE_ENTERPRISE"]
-              ? Env["HYPERDRIVE_ENTERPRISE"] extends NonNullable<AuthEnv["HYPERDRIVE_ENTERPRISE"]>
-                ? NonNullable<AuthEnv["USER_STATE"]> extends Env["USER_STATE"]
-                  ? Env["USER_STATE"] extends NonNullable<AuthEnv["USER_STATE"]>
-                    ? NonNullable<AuthEnv["SALES_REPORT_WORKFLOW"]> extends Env["SALES_REPORT_WORKFLOW"]
-                      ? Env["SALES_REPORT_WORKFLOW"] extends NonNullable<AuthEnv["SALES_REPORT_WORKFLOW"]>
-                        ? NonNullable<AuthEnv["ORDER_IMPORTS_QUEUE"]> extends Env["ORDER_IMPORTS_QUEUE"]
-                          ? Env["ORDER_IMPORTS_QUEUE"] extends NonNullable<AuthEnv["ORDER_IMPORTS_QUEUE"]>
-                            ? NonNullable<AuthEnv["TENANT_EVENTS"]> extends Env["TENANT_EVENTS"]
-                              ? Env["TENANT_EVENTS"] extends NonNullable<AuthEnv["TENANT_EVENTS"]>
-                                ? NonNullable<AuthEnv["EVENTS_QUEUE"]> extends Env["EVENTS_QUEUE"]
-                                  ? Env["EVENTS_QUEUE"] extends NonNullable<AuthEnv["EVENTS_QUEUE"]>
-                                    ? true
-                                    : false
-                                  : false
-                                : false
-                              : false
-                            : false
-                          : false
-                        : false
-                      : false
-                    : false
-                  : false
-                : false
-              : false
-            : false
-          : false
-        : false
-      : false
-    : false
+type ConfiguredBindings = Required<
+  Pick<
+    AuthEnv,
+    | "DB"
+    | "TENANT_SETTINGS"
+    | "HYPERDRIVE"
+    | "HYPERDRIVE_ENTERPRISE"
+    | "USER_STATE"
+    | "TENANT_EVENTS"
+    | "SALES_REPORT_WORKFLOW"
+    | "ORDER_IMPORTS_QUEUE"
+    | "EVENTS_QUEUE"
+  >
 >;
+
+type Assert<T extends true> = T;
+type _BindingsMatchCloudflareConfig = Assert<Env extends ConfiguredBindings ? true : false>;
 
 function getTenantContextFromRequest(reqCtx: McpRequestContext): {
   tenant: TenantContext;
@@ -109,7 +88,7 @@ function getTenantContextFromRequest(reqCtx: McpRequestContext): {
   const baseURL =
     typeof extra.baseURL === "string" && extra.baseURL.length > 0
       ? extra.baseURL
-      : resolveBaseUrl(env as AuthEnv, "http://localhost");
+      : resolveBaseUrl(env, "http://localhost");
   return { tenant: extra.tenant, baseURL };
 }
 
@@ -127,7 +106,7 @@ export function createServer(reqCtx: McpRequestContext): McpServer {
     HYPERDRIVE: env.HYPERDRIVE,
     HYPERDRIVE_ENTERPRISE: env.HYPERDRIVE_ENTERPRISE,
   };
-  const authEnv = env as AuthEnv;
+  const authEnv: AuthEnv = env;
   const aiEnv: EmbedEnvLike = {
     AI: env.AI,
     BETTER_AUTH_URL: authEnv.BETTER_AUTH_URL,

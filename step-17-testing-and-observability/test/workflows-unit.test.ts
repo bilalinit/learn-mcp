@@ -81,6 +81,16 @@ describe("sales report Workflow params", () => {
     expect(parseSalesReportParams(VALID_PARAMS)).toEqual(VALID_PARAMS);
   });
 
+  it("keeps sampled origin correlation in retry payloads and rejects malformed span IDs", () => {
+    const traceOrigin = { traceId: "a".repeat(32), spanId: "b".repeat(16), traceFlags: 1 };
+    const params = { ...VALID_PARAMS, tenant: { ...TENANT, traceOrigin } };
+    expect(parseSalesReportParams(structuredClone(params))).toEqual(params);
+    expect(() => parseSalesReportParams({
+      ...params,
+      tenant: { ...TENANT, traceOrigin: { ...traceOrigin, spanId: "secret@example.test" } },
+    })).toThrow("Invalid sales report Workflow params");
+  });
+
   it("rejects forged org ids, bad years and extra fields without echoing the payload", () => {
     const badPayloads: unknown[] = [
       { ...VALID_PARAMS, tenant: { ...TENANT, orgId: "org_a:org_b" } },

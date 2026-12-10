@@ -10,6 +10,7 @@ import {
 } from "../db/events";
 import { logTenantError } from "../db/redact";
 import { logBackgroundAudit } from "../security/audit";
+import { inQueueSpan } from "../observability/trace";
 import { resolveTenantHyperdrive, type TenantDatabaseBindings } from "../db/router";
 import { classifyQueueError } from "../queues/types";
 import { fanOutEvent, type FanOutDeps } from "./delivery";
@@ -36,7 +37,7 @@ function parseEventMessage(rawBody: unknown): EventQueueMessage | null {
 }
 
 async function handleMainMessage(
-  msg: Message<unknown>,
+  msg: Pick<Message<unknown>, "ack" | "retry">,
   payload: EventQueueMessage,
   envArg: AuthEnv,
   bindings: TenantDatabaseBindings,
@@ -60,9 +61,7 @@ async function handleMainMessage(
     if (!row) {
       // A seq that is not this company's event (or was pruned): nothing to do,
       // and retrying can never change that.
-      console.error(
-        `Discarding events message for unknown seq ${eventSeq} in company "${envelope.orgId}".`
-      );
+      console.error("Discarding an event queue hint for a missing outbox row.");
       msg.ack();
       return;
     }
@@ -107,7 +106,7 @@ async function handleMainMessage(
 }
 
 async function handleDlqMessage(
-  msg: Message<unknown>,
+  msg: Pick<Message<unknown>, "ack" | "retry">,
   payload: EventQueueMessage,
   envArg: AuthEnv,
   bindings: TenantDatabaseBindings
@@ -123,9 +122,6 @@ async function handleDlqMessage(
         markEventPublished(client, envelope.orgId, eventSeq)
       );
     }
-    console.error(
-      `Events message dead-lettered (seq=${eventSeq}, org="${envelope.orgId}"); event remains available via events/poll and list_recent_events.`
-    );
     // L3: DLQ audit — fan-out gave up; the event stays in the outbox log.
     logBackgroundAudit({
       orgId: envelope.orgId,
@@ -172,16 +168,17 @@ export async function handleEventsQueueBatch(
   for (const msg of batch.messages) {
     const payload = parseEventMessage(msg.body);
     if (!payload) {
-      console.error(
-        `Discarding malformed events queue message on "${batch.queue}" (id=${msg.id}).`
-      );
+      console.error("Discarding malformed event queue message.");
       msg.ack();
       continue;
     }
-    if (isDlq) {
-      await handleDlqMessage(msg, payload, envArg, bindings);
-    } else {
-      await handleMainMessage(msg, payload, envArg, bindings, fanOutOverrides);
-    }
+    await inQueueSpan(
+      isDlq ? "queue.events.dead_letter" : "queue.events.consume",
+      payload.tenantEnvelope,
+      msg,
+      (settlement) => isDlq
+        ? handleDlqMessage(settlement, payload, envArg, bindings)
+        : handleMainMessage(settlement, payload, envArg, bindings, fanOutOverrides)
+    );
   }
 }

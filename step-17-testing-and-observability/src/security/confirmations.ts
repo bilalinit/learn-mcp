@@ -8,6 +8,7 @@ import {
 import { z } from "zod";
 import type { UserState } from "../do/user-state";
 import { getUserStateStub } from "../do/user-state-helpers";
+import type { ToolErrorType } from "./tool-errors";
 
 /**
  * Step 17 destructive-action confirmations (SECURITY.md R3/R4).
@@ -92,7 +93,7 @@ export interface ConfirmationContextLike {
 
 export type ConfirmationEvaluation =
   | { status: "confirmed" }
-  | { status: "refused"; message: string }
+  | { status: "refused"; message: string; errorType?: ToolErrorType }
   | {
       status: "required";
       result: InputRequiredResult | CallToolResult;
@@ -307,9 +308,9 @@ export interface EvaluateConfirmationParams {
    * L6: optional pre-consume check (the write rate limit). Runs after payload
    * and typed-word checks pass but BEFORE the nonce is burned, so a
    * rate-limit refusal never destroys an otherwise-valid confirmation.
-   * Return a refusal message to refuse; `undefined` to proceed to consumption.
+   * Return a typed refusal or undefined to proceed to consumption.
    */
-  beforeNonceConsume?: () => Promise<string | undefined>;
+  beforeNonceConsume?: () => Promise<{ message: string; errorType: ToolErrorType } | undefined>;
 }
 
 /** Run the L6 pre-consume check; a returned message refuses without burning the nonce. */
@@ -319,13 +320,12 @@ async function runBeforeNonceConsume(
   if (!params.beforeNonceConsume) {
     return undefined;
   }
-  let message: string | undefined;
   try {
-    message = await params.beforeNonceConsume();
+    const refusal = await params.beforeNonceConsume();
+    return refusal ? { status: "refused", ...refusal } : undefined;
   } catch {
-    return { status: "refused", message: CONFIRMATION_REFUSED_MESSAGE };
+    return { status: "refused", message: CONFIRMATION_REFUSED_MESSAGE, errorType: "internal" };
   }
-  return message ? { status: "refused", message } : undefined;
 }
 
 /**

@@ -524,7 +524,7 @@ describe("Step 07 error and tenant log redaction", () => {
       );
       expect(cfgErr.content[0]?.text).not.toContain("secret");
 
-      const logged = errSpy.mock.calls.flat().map(String).join(" ");
+      const logged = JSON.stringify(errSpy.mock.calls);
       expect(logged).not.toContain("TopSecretPass42");
       expect(logged).not.toContain("ep-prod.neon.tech");
       expect(logged).not.toContain("ceo@secret.example");

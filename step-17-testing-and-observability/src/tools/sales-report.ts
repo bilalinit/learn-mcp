@@ -1,6 +1,7 @@
 import { McpServer, requireScopes } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { createTenantEnvelope, type TenantContext } from "../auth/tenant";
+import { inSpan } from "../observability/trace";
 import { logTenantError } from "../db/redact";
 import {
   createSalesReport,
@@ -57,9 +58,7 @@ type ToolOutcome<T> =
 /** Copy only the verified tenant fields into the Workflow params. */
 export function toSalesReportTenant(tenant: TenantContext): SalesReportTenant {
   return {
-    orgId: tenant.orgId,
-    userId: tenant.userId,
-    requestId: tenant.requestId,
+    ...createTenantEnvelope(tenant),
     role: tenant.role,
     tier: tenant.tier,
     dbBindingName: tenant.dbBindingName,
@@ -145,7 +144,10 @@ export async function startSalesReportForCaller(input: {
   };
 
   try {
-    await input.workflow.create({ id: runId, params });
+    const workflow = input.workflow;
+    await inSpan("workflow.sales_report.start", params.tenant, () =>
+      workflow.create({ id: runId, params })
+    );
   } catch (error) {
     logTenantError("Failed to create sales report Workflow instance:", live, error);
     await executeForLiveTenantInPostgres(

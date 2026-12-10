@@ -1,6 +1,7 @@
-name: Step 08, Step 09, Step 10, Step 11, Step 12, Step 13, Step 14, Step 15 & Step 16 CI
+name: Step 08, Step 09, Step 10, Step 11, Step 12, Step 13, Step 14, Step 15, Step 16 & Step 17 CI
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - "step-08-semantic-search-pgvector/**"
@@ -12,6 +13,7 @@ on:
       - "step-14-tasks/**"
       - "step-15-events/**"
       - "step-16-security-hardening/**"
+      - "step-17-testing-and-observability/**"
       - ".github/workflows/ci.yml"
   pull_request:
     paths:
@@ -24,6 +26,7 @@ on:
       - "step-14-tasks/**"
       - "step-15-events/**"
       - "step-16-security-hardening/**"
+      - "step-17-testing-and-observability/**"
       - ".github/workflows/ci.yml"
 
 permissions:
@@ -254,3 +257,65 @@ jobs:
         env:
           USE_TEST_EMBEDDER: "1"
         run: npm run eval:retrieval -- --test-embedder --in-memory
+
+  step-17-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-17-testing-and-observability
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+      - run: npm ci
+      - name: Check architecture boundaries
+        run: |
+          if ! command -v rg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ripgrep
+          fi
+          npm run check:architecture
+      - name: Build self-contained MCP Apps widgets
+        run: npm run build:widgets
+      - name: Typecheck Worker and widgets without .dev.vars
+        run: npm run typecheck
+      - name: Run pure unit tests (embedder, splitter, widget bundles, skills, queues, workflows, tasks, events, and security)
+        run: npx vitest run test/embed-unit.test.ts test/widgets-unit.test.ts test/skills-unit.test.ts test/queues-unit.test.ts test/workflows-unit.test.ts test/tasks-unit.test.ts test/events-unit.test.ts test/security-unit.test.ts test/eval-unit.test.ts test/audit-unit.test.ts test/trace-unit.test.ts
+      - name: Run UserState Durable Object unit tests (without Neon)
+        run: npx vitest run --config vitest.do-unit.config.ts
+      - name: Run retrieval eval with deterministic test embedder
+        env:
+          USE_TEST_EMBEDDER: "1"
+        run: npm run eval:retrieval -- --test-embedder --in-memory
+
+  step-17-integration:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'branch')
+    runs-on: ubuntu-latest
+    environment: step-17-test
+    concurrency:
+      group: step-17-neon-integration
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: step-17-testing-and-observability
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+      - run: npm ci
+      - run: npm run build:widgets
+      - name: Run authenticated contracts, lifecycle, and tenant isolation
+        env:
+          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+          TEST_ENTERPRISE_DATABASE_URL: ${{ secrets.TEST_ENTERPRISE_DATABASE_URL }}
+          TEST_HYPERDRIVE_DATABASE_URL: ${{ secrets.TEST_HYPERDRIVE_DATABASE_URL }}
+          TEST_HYPERDRIVE_ENTERPRISE_DATABASE_URL: ${{ secrets.TEST_HYPERDRIVE_ENTERPRISE_DATABASE_URL }}
+        run: npx vitest run test/step-17.test.ts test/tenancy/isolation.test.ts

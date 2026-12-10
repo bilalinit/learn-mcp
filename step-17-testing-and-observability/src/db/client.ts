@@ -1,4 +1,7 @@
 import { Client, type ClientConfig } from "pg";
+import { inSpan } from "../observability/trace.ts";
+
+export type DatabaseClient = Client;
 import {
   type TenantScope,
   validateTenantSegment,
@@ -121,10 +124,7 @@ export async function withPgClient<T>(
       if (closing && err.message === "This socket has been closed.") {
         return;
       }
-      console.error(
-        "Postgres client error:",
-        redactConnectionStrings(err.message)
-      );
+      console.error("Postgres client error.");
     });
 
     let connected = false;
@@ -151,13 +151,8 @@ export async function withPgClient<T>(
         return await fn(client);
       } finally {
         closing = true;
-        await client.end().catch((endErr: unknown) => {
-          const msg =
-            endErr instanceof Error ? endErr.message : String(endErr);
-          console.error(
-            "Postgres client close error:",
-            redactConnectionStrings(msg)
-          );
+        await client.end().catch(() => {
+          console.error("Postgres client close error.");
         });
       }
     }
@@ -191,16 +186,18 @@ export async function forTenantOnClient<T>(
     typeof tenantOrOrgId === "string" ? tenantOrOrgId : tenantOrOrgId.orgId;
   const safeOrgId = validateTenantSegment("orgId", rawOrgId);
 
-  await client.query("BEGIN");
-  try {
-    await client.query("SELECT set_config('app.tenant_id', $1, true)", [safeOrgId]);
-    const result = await fn(client, safeOrgId);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  }
+  return inSpan("db.tenant_transaction", undefined, async () => {
+    await client.query("BEGIN");
+    try {
+      await client.query("SELECT set_config('app.tenant_id', $1, true)", [safeOrgId]);
+      const result = await fn(client, safeOrgId);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    }
+  });
 }
 
 /**

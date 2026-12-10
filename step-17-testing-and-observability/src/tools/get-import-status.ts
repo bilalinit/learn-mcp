@@ -104,7 +104,7 @@ export function registerGetImportStatusTool(
         return outcome.result;
       }
       if (!outcome.data.ok) {
-        return toolError(outcome.data.message);
+        return toolError(outcome.data.message, "not_found");
       }
 
       const statusData = outcome.data.data;

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { TenantEnvelope } from "../auth/tenant";
+import { traceOriginSchema } from "../observability/trace";
 import { DatabaseConfigurationError } from "../db/client";
 import { parseIsoDateString } from "../db/format";
 
@@ -37,6 +38,7 @@ export const tenantEnvelopeSchema = z.strictObject({
   orgId: z.string().min(1).max(128),
   userId: z.string().min(1).max(128),
   requestId: z.string().min(1).max(128),
+  traceOrigin: traceOriginSchema.optional(),
 });
 
 export const orderImportCsvRowSchema = z.strictObject({

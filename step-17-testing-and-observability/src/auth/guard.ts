@@ -1,11 +1,8 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { logTenantError } from "../db/redact";
-import {
-  logToolCallAudit,
-  parseToolCallAudit,
-  parseToolCallAuditFromSse,
-} from "../security/audit";
+import type { McpRequestAudit } from "../security/audit";
+import { withBoundedMcpBody } from "../security/mcp-body";
 import {
   AUTH_BASE_PATH,
   type AuthEnv,
@@ -188,7 +185,9 @@ export async function handleMcpRequest(
   envArg: AuthEnv,
   baseURL: string,
   getAuth: () => AuthInstance,
-  mcpHandler: McpFetchHandler
+  mcpHandler: McpFetchHandler,
+  requestId: string,
+  audit: McpRequestAudit
 ): Promise<Response> {
   if (!isValidPresentOrigin(request)) {
     return withCorsHeaders(
@@ -218,7 +217,7 @@ export async function handleMcpRequest(
         );
       }
 
-      const requestId = crypto.randomUUID();
+      audit.setActor(verifiedScope);
 
       // Re-verify live D1 membership, role, and tenant tier on every request (never trust cached roles).
       let tenant: TenantContext | null;
@@ -265,46 +264,9 @@ export async function handleMcpRequest(
         extra: { tenant, baseURL },
       };
 
-      // Step 17 audit (SECURITY.md R10): record one `tool_call` line per
-      // authenticated tools/call — tool name + coarse outcome only, never
-      // arguments or payloads. Audit must never break the request it records,
-      // so every failure here is swallowed after the response is produced.
-      let auditRequestJson: unknown;
-      try {
-        auditRequestJson = JSON.parse(await req.clone().text());
-      } catch {
-        auditRequestJson = undefined;
-      }
-      const mcpResponse = await mcpHandler.fetch(req, { authInfo });
-      try {
-        const contentType = mcpResponse.headers.get("content-type") ?? "";
-        // L3/L5: streamed tools/call responses are audited too — parse the
-        // JSON-RPC result frame out of the SSE body (clone read; the
-        // original response streams to the client untouched).
-        const parsed = contentType.includes("application/json")
-          ? parseToolCallAudit(
-              auditRequestJson,
-              JSON.parse(await mcpResponse.clone().text()) as unknown
-            )
-          : contentType.includes("text/event-stream")
-            ? parseToolCallAuditFromSse(
-                auditRequestJson,
-                await mcpResponse.clone().text()
-              )
-            : undefined;
-        if (parsed) {
-          logToolCallAudit({
-            orgId: tenant.orgId,
-            userId: tenant.userId,
-            tool: parsed.tool,
-            outcome: parsed.outcome,
-            requestId,
-          });
-        }
-      } catch {
-        // Intentionally ignored: auditing is best-effort and must not fail calls.
-      }
-      return mcpResponse;
+      return withBoundedMcpBody(req, audit.inspectBody, (boundedRequest) =>
+        mcpHandler.fetch(boundedRequest, { authInfo })
+      );
     },
     {
       resource,

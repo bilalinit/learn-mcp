@@ -1,5 +1,4 @@
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
-import { redactConnectionStrings } from "../db/redact";
 import {
   AUTH_BASE_PATH,
   type AuthEnv,
@@ -896,8 +895,8 @@ export async function handleAuthPageRequest(
   let secret: string;
   try {
     secret = resolveAuthSecret(env);
-  } catch (error) {
-    console.error("Auth page configuration error:", redactConnectionStrings(error));
+  } catch {
+    console.error("Auth page configuration error.");
     const errRes = configurationErrorHtmlResponse();
     return request.method === "HEAD"
       ? new Response(null, { status: errRes.status, headers: errRes.headers })

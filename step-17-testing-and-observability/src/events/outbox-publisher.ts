@@ -1,4 +1,5 @@
 import { createTenantEnvelope, type TenantContext } from "../auth/tenant";
+import { inSpan } from "../observability/trace";
 import { logTenantError } from "../db/redact";
 import { logBackgroundAudit } from "../security/audit";
 import type { EventQueueMessage } from "./types";
@@ -35,7 +36,7 @@ export async function publishEventSeqs(
       tenantEnvelope: createTenantEnvelope(tenant),
     };
     try {
-      await queue.send(message);
+      await inSpan("queue.events.send", message.tenantEnvelope, () => queue.send(message));
       sent += 1;
     } catch (error) {
       logTenantError(

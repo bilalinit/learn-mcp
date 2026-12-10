@@ -1,6 +1,9 @@
 /// <reference types="vite/client" />
-import { describe, expect, it } from "vitest";
-import wranglerJsoncRaw from "../wrangler.jsonc?raw";
+import { describe, expect, it, vi } from "vitest";
+import cloudflareConfig from "../cloudflare.config";
+
+// The cf config loader stubs this entrypoint outside the Workers runtime.
+vi.mock("../src/index.ts", () => ({}));
 import { DatabaseConfigurationError } from "../src/db/client";
 import {
   chunkOrderImportRows,
@@ -369,34 +372,21 @@ describe("Step 17 Queues pure CSV, batching, Wrangler sync, and error-classifica
     }
   });
 
-  it("keeps wrangler.jsonc queue/DLQ names and max_concurrency aligned with src/queues/types.ts", () => {
-    const parsed = JSON.parse(wranglerJsoncRaw) as {
-      queues?: {
-        producers?: Array<{ binding: string; queue: string }>;
-        consumers?: Array<{
-          queue: string;
-          max_concurrency?: number;
-          dead_letter_queue?: string;
-        }>;
-      };
-    };
-
-    expect(parsed.queues?.producers).toContainEqual({
-      binding: "ORDER_IMPORTS_QUEUE",
-      queue: ORDER_IMPORT_QUEUE_NAME,
-    });
-
-    const mainConsumer = parsed.queues?.consumers?.find(
-      (c) => c.queue === ORDER_IMPORT_QUEUE_NAME
+  it("keeps the configured import queue, DLQ, and concurrency aligned with the consumer", () => {
+    const worker = cloudflareConfig.worker;
+    expect(worker.env.ORDER_IMPORTS_QUEUE).toMatchObject({ name: ORDER_IMPORT_QUEUE_NAME });
+    expect(worker.triggers).toContainEqual(
+      expect.objectContaining({
+        name: ORDER_IMPORT_QUEUE_NAME,
+        deadLetterQueue: ORDER_IMPORT_DLQ_NAME,
+        maxConcurrency: 5,
+      })
     );
-    expect(mainConsumer).toBeDefined();
-    expect(mainConsumer?.dead_letter_queue).toBe(ORDER_IMPORT_DLQ_NAME);
-    expect(mainConsumer?.max_concurrency).toBe(5);
 
-    const dlqConsumer = parsed.queues?.consumers?.find(
-      (c) => c.queue === ORDER_IMPORT_DLQ_NAME
+    const dlqConsumer = worker.triggers.find(
+      (trigger) => "name" in trigger && trigger.name === ORDER_IMPORT_DLQ_NAME
     );
     expect(dlqConsumer).toBeDefined();
-    expect(dlqConsumer?.dead_letter_queue).toBeUndefined();
+    expect(dlqConsumer).not.toHaveProperty("deadLetterQueue");
   });
 });

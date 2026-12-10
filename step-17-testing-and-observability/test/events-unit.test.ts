@@ -1,6 +1,9 @@
 /// <reference types="vite/client" />
-import { describe, expect, it } from "vitest";
-import wranglerJsoncRaw from "../wrangler.jsonc?raw";
+import { describe, expect, it, vi } from "vitest";
+import cloudflareConfig from "../cloudflare.config";
+
+// The cf config loader stubs this entrypoint outside the Workers runtime.
+vi.mock("../src/index.ts", () => ({}));
 import {
   decodeEventCursor,
   encodeEventCursor,
@@ -396,38 +399,19 @@ describe("Step 17 webhook signing and posting (pure, injected fetch)", () => {
   });
 });
 
-describe("Step 17 wrangler sync (pure)", () => {
-  const wrangler = JSON.parse(wranglerJsoncRaw) as {
-    name: string;
-    account_id: string;
-    durable_objects: { bindings: Array<{ name: string; class_name: string }> };
-    queues: {
-      producers: Array<{ binding: string; queue: string }>;
-      consumers: Array<{ queue: string; dead_letter_queue?: string }>;
-    };
-    migrations: Array<{ tag: string; new_sqlite_classes: string[] }>;
-  };
-
-  it("pins step-17 resources and binds TenantEvents + EVENTS_QUEUE", () => {
-    expect(wrangler.name).toBe("learn-mcp-step-17");
-    // No hard-coded account: forks deploy to their own Cloudflare account.
-    expect(wrangler.account_id).toMatch(/^[0-9a-f]{32}$/);
-    expect(wrangler.durable_objects.bindings).toContainEqual({
-      name: "TENANT_EVENTS",
-      class_name: "TenantEvents",
-    });
-    expect(wrangler.queues.producers).toContainEqual({
-      binding: "EVENTS_QUEUE",
-      queue: "learn-mcp-step-17-events",
-    });
-    expect(wrangler.queues.consumers).toContainEqual(
+describe("Step 17 Cloudflare configuration", () => {
+  it("pins Step 17 resources and binds TenantEvents and the event queue", () => {
+    const { accountId, worker } = cloudflareConfig;
+    expect(worker.name).toBe("learn-mcp-step-17");
+    expect(accountId).toMatch(/^[0-9a-f]{32}$/);
+    expect(worker.env.TENANT_EVENTS).toMatchObject({ exportName: "TenantEvents" });
+    expect(worker.env.EVENTS_QUEUE).toMatchObject({ name: "learn-mcp-step-17-events" });
+    expect(worker.triggers).toContainEqual(
       expect.objectContaining({
-        queue: "learn-mcp-step-17-events",
-        dead_letter_queue: "learn-mcp-step-17-events-dlq",
+        name: "learn-mcp-step-17-events",
+        deadLetterQueue: "learn-mcp-step-17-events-dlq",
       })
     );
-    expect(wrangler.migrations).toContainEqual(
-      expect.objectContaining({ tag: "v2", new_sqlite_classes: ["TenantEvents"] })
-    );
+    expect(worker.exports.TenantEvents).toMatchObject({ storage: "sqlite" });
   });
 });

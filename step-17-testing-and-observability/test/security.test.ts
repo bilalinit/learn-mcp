@@ -569,7 +569,7 @@ describe("Step 17 security hardening (scopes, confirmations, injection, audit)",
     const spy = vi
       .spyOn(console, "log")
       .mockImplementation((...args: unknown[]) => {
-        lines.push(args.map((a) => String(a)).join(" "));
+        lines.push(args.map((a) => JSON.stringify(a)).join(" "));
       });
     let token = "";
     try {
@@ -585,21 +585,26 @@ describe("Step 17 security hardening (scopes, confirmations, injection, audit)",
       spy.mockRestore();
     }
     const auditLines = lines.filter((l) => l.includes('"event":"tool_call"'));
-    expect(auditLines.length).toBeGreaterThan(0);
+    expect(auditLines).toHaveLength(1);
     const parsed = JSON.parse(auditLines[auditLines.length - 1]!) as Record<
       string,
       unknown
     >;
     expect(parsed).toMatchObject({
       event: "tool_call",
-      orgId: adminA.orgId,
-      userId: adminA.userId,
+      orgId: expect.stringMatching(/^[a-f0-9]{32}$/),
+      userId: expect.stringMatching(/^[a-f0-9]{32}$/),
       tool: "clear_draft",
-      outcome: "input_required",
+      result: "input_required",
+      errorType: null,
+      durationMs: expect.any(Number),
     });
+    expect(parsed.orgId).not.toBe(parsed.userId);
     for (const line of auditLines) {
       expect(line).not.toContain(token);
       expect(line).not.toContain("Bearer");
+      expect(line).not.toContain(adminA.userId);
+      expect(line).not.toContain(adminA.orgId);
     }
   });
 

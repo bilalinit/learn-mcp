@@ -15,7 +15,10 @@ import {
   withCorsHeaders,
 } from "./auth/guard";
 import { configurationErrorHtmlResponse, handleAuthPageRequest } from "./auth/pages";
-import { redactConnectionStrings } from "./db/redact";
+import { logOperationError } from "./db/redact";
+import { inHttpSpan, withTracing } from "./observability/trace";
+import { observeToolRequest, type McpRequestAudit } from "./security/audit";
+import { declaredMcpBodyTooLarge, mcpBodyTooLargeResponse } from "./security/mcp-body";
 import { handleEventsQueueBatch } from "./events/consumer";
 import { EVENTS_DLQ_NAME, EVENTS_QUEUE_NAME } from "./events/types";
 import { handleOrderImportQueueBatch } from "./queues/consumer";
@@ -129,8 +132,20 @@ async function handleAuthApiRequest(
  * guarded CIMD fetcher in tests) while preserving production security defaults.
  */
 export function createAppFetch(overrides?: CreateAuthOverrides) {
-  return async (request: Request, envArg: AuthEnv): Promise<Response> => {
-    const { pathname } = new URL(request.url);
+  async function dispatch(
+    request: Request,
+    envArg: AuthEnv,
+    pathname: string,
+    requestId: string,
+    audit: McpRequestAudit
+  ): Promise<Response> {
+    if (pathname === "/mcp" && declaredMcpBodyTooLarge(request)) {
+      return withCorsHeaders(mcpBodyTooLargeResponse(), {
+        allowOrigin: "*",
+        allowMethods: MCP_ALLOW_METHODS,
+        noStore: true,
+      });
+    }
 
     if (
       request.method === "OPTIONS" &&
@@ -198,7 +213,7 @@ export function createAppFetch(overrides?: CreateAuthOverrides) {
       baseURL = resolveBaseUrl(envArg, request.url);
       resolveAuthSecret(envArg);
     } catch (error) {
-      console.error("Server configuration error:", redactConnectionStrings(error));
+      logOperationError("Worker configuration", error, requestId);
       return genericServerErrorResponse(
         request,
         pathname,
@@ -224,9 +239,9 @@ export function createAppFetch(overrides?: CreateAuthOverrides) {
         return await handleAuthApiRequest(request, pathname, getAuth);
       }
 
-      return await handleMcpRequest(request, envArg, baseURL, getAuth, handler);
+      return await handleMcpRequest(request, envArg, baseURL, getAuth, handler, requestId, audit);
     } catch (error) {
-      console.error("Unhandled Worker request error:", redactConnectionStrings(error));
+      logOperationError("Worker request", error, requestId);
       return genericServerErrorResponse(
         request,
         pathname,
@@ -234,24 +249,46 @@ export function createAppFetch(overrides?: CreateAuthOverrides) {
         "An unexpected internal error occurred."
       );
     }
+  }
+
+  return (request: Request, envArg: AuthEnv, ctx?: ExecutionContext): Promise<Response> => {
+    const { pathname } = new URL(request.url);
+    const requestId = crypto.randomUUID();
+    return withTracing(ctx?.tracing, () => {
+      if (pathname !== "/mcp") {
+        const name = isKnownAppRoute(pathname) ? "auth.request" : "http.request";
+        return inHttpSpan(name, { requestId }, () =>
+          dispatch(request, envArg, pathname, requestId, { setActor() {}, inspectBody() {} })
+        );
+      }
+      return observeToolRequest(
+        request,
+        requestId,
+        () => resolveAuthSecret(envArg),
+        (audit) => inHttpSpan("mcp.request", { requestId }, () =>
+          dispatch(request, envArg, pathname, requestId, audit)
+        ),
+        ctx ? (task) => ctx.waitUntil(task) : undefined
+      );
+    });
   };
 }
 
 const defaultAppFetch = createAppFetch();
 
 export default {
-  fetch(request: Request, envArg: AuthEnv, _ctx: ExecutionContext): Promise<Response> {
-    return defaultAppFetch(request, envArg);
+  fetch(request: Request, envArg: AuthEnv, ctx: ExecutionContext): Promise<Response> {
+    return defaultAppFetch(request, envArg, ctx);
   },
   async queue(
     batch: MessageBatch<unknown>,
     envArg: AuthEnv,
-    _ctx: ExecutionContext
+    ctx: ExecutionContext
   ): Promise<void> {
-    if (batch.queue === EVENTS_QUEUE_NAME || batch.queue === EVENTS_DLQ_NAME) {
-      await handleEventsQueueBatch(batch, envArg);
-      return;
-    }
-    await handleOrderImportQueueBatch(batch, envArg);
+    await withTracing(ctx.tracing, () =>
+      batch.queue === EVENTS_QUEUE_NAME || batch.queue === EVENTS_DLQ_NAME
+        ? handleEventsQueueBatch(batch, envArg)
+        : handleOrderImportQueueBatch(batch, envArg)
+    );
   },
 } satisfies ExportedHandler<AuthEnv>;

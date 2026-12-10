@@ -13,6 +13,7 @@ import {
 } from "../db/imports";
 import { logTenantError } from "../db/redact";
 import { logBackgroundAudit } from "../security/audit";
+import { inQueueSpan } from "../observability/trace";
 import {
   forRoutedTenant,
   resolveTenantHyperdrive,
@@ -47,7 +48,7 @@ function parseValidatedBatchMessage(
 }
 
 async function handleMainQueueMessage(
-  msg: Message<unknown>,
+  msg: Pick<Message<unknown>, "ack" | "retry">,
   payload: OrderImportBatchMessage,
   envArg: AuthEnv,
   bindings: TenantDatabaseBindings
@@ -217,7 +218,7 @@ async function handleMainQueueMessage(
 }
 
 async function handleDlqMessage(
-  msg: Message<unknown>,
+  msg: Pick<Message<unknown>, "ack" | "retry">,
   payload: OrderImportBatchMessage,
   envArg: AuthEnv,
   bindings: TenantDatabaseBindings
@@ -312,17 +313,18 @@ export async function handleOrderImportQueueBatch(
   for (const msg of batch.messages) {
     const payload = parseValidatedBatchMessage(msg.body);
     if (!payload) {
-      console.error(
-        `Discarding malformed queue message on "${batch.queue}" (id=${msg.id}).`
-      );
+      console.error("Discarding malformed order import message.");
       msg.ack();
       continue;
     }
 
-    if (isDlq) {
-      await handleDlqMessage(msg, payload, envArg, bindings);
-    } else {
-      await handleMainQueueMessage(msg, payload, envArg, bindings);
-    }
+    await inQueueSpan(
+      isDlq ? "queue.order_import.dead_letter" : "queue.order_import.consume",
+      payload.tenantEnvelope,
+      msg,
+      (settlement) => isDlq
+        ? handleDlqMessage(settlement, payload, envArg, bindings)
+        : handleMainQueueMessage(settlement, payload, envArg, bindings)
+    );
   }
 }

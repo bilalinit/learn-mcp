@@ -4,7 +4,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { describe, expect, it, vi } from "vitest";
 import {
-  logToolCallAudit,
+  observeToolRequest,
   parseToolCallAudit,
   parseToolCallAuditFromSse,
 } from "../src/security/audit";
@@ -461,11 +461,15 @@ describe("Step 17 evaluateConfirmation (fallback + elicitation paths)", () => {
       fallbackToken: token,
       confirmTextArg: "drf_1",
       consumeNonce,
-      beforeNonceConsume: async () => "Rate limit reached: retry in 30 seconds.",
+      beforeNonceConsume: async () => ({
+        message: "Rate limit reached: retry in 30 seconds.",
+        errorType: "rate_limited",
+      }),
     });
     expect(rateLimited.status).toBe("refused");
     if (rateLimited.status === "refused") {
       expect(rateLimited.message).toContain("Rate limit reached");
+      expect(rateLimited.errorType).toBe("rate_limited");
     }
     expect(consumed.size).toBe(0);
 
@@ -485,101 +489,104 @@ describe("Step 17 evaluateConfirmation (fallback + elicitation paths)", () => {
 });
 
 describe("Step 17 audit log shape", () => {
-  it("emits exactly the safe fields and sanitizes the tool name", () => {
-    const lines: string[] = [];
-    const spy = vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
-      lines.push(String(args[0]));
-    });
+  const sentinel = "patient-PII@example.test SQL Bearer private-token";
+  const request = (name = "clear_draft") => new Request("https://stockroom.example/mcp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Mcp-Method": "tools/call" },
+    body: JSON.stringify({
+      jsonrpc: "2.0", id: 7, method: "tools/call", params: { name, arguments: { value: sentinel } },
+    }),
+  });
+  const requestId = "5dadf9c8-b8bb-47c5-9dc8-f13308421493";
+
+  it("records one allowlisted, private line for success, refusal, confirmation and unexpected throws", async () => {
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const invoke = (dispatch: () => Promise<Response>, name?: string) =>
+      observeToolRequest(request(name), requestId, () => sentinel, (audit) => {
+        audit.setActor({ orgId: "private-company", userId: sentinel });
+        audit.inspectBody(new TextEncoder().encode(JSON.stringify({
+          method: "tools/call", params: { name: name ?? "clear_draft", arguments: { value: sentinel } },
+        })));
+        return dispatch();
+      });
     try {
-      logToolCallAudit({
-        orgId: "org_a",
-        userId: "user_a",
-        tool: "clear_draft",
-        outcome: "ok",
-        requestId: "req_1",
+      await invoke(async () => Response.json({ result: { content: [sentinel] } }));
+      await invoke(async () => Response.json({ error: { message: sentinel } }, { status: 403 }));
+      await invoke(async () => Response.json({ result: { structuredContent: {
+        confirmationRequired: true, confirmationToken: sentinel,
+      } } }));
+      await expect(invoke(async () => { throw new Error(sentinel); }, "secret_token_shaped_like_a_tool"))
+        .rejects.toThrow(sentinel);
+
+      const lines = spy.mock.calls.map(([line]) => JSON.stringify(line));
+      expect(lines).toHaveLength(4);
+      for (const line of lines) {
+        expect(line).not.toContain(sentinel);
+        expect(line).not.toContain("private-company");
+        expect(line).not.toContain("secret_token_shaped_like_a_tool");
+        expect(Object.keys(JSON.parse(line)).sort()).toEqual(
+          ["event", "tool", "orgId", "userId", "durationMs", "result", "errorType", "requestId"].sort()
+        );
+      }
+      const [ok, refused, confirmation, unexpected] = lines.map((line) => JSON.parse(line));
+      expect(ok).toMatchObject({
+        event: "tool_call", tool: "clear_draft", result: "ok", errorType: null, requestId,
+        userId: expect.stringMatching(/^[a-f0-9]{32}$/), durationMs: expect.any(Number),
       });
-      logToolCallAudit({
-        orgId: "org_a",
-        userId: "user_a",
-        tool: "evil Bearer secret-token-value",
-        outcome: "error",
-        requestId: "req_2",
-      });
+      expect(refused).toMatchObject({ result: "refused", errorType: "forbidden", userId: ok.userId });
+      expect(confirmation).toMatchObject({ result: "input_required", errorType: null });
+      expect(unexpected).toMatchObject({ result: "error", errorType: "internal", tool: "unknown_tool" });
     } finally {
       spy.mockRestore();
     }
-    expect(lines).toHaveLength(2);
-    const first = JSON.parse(lines[0]!) as Record<string, unknown>;
-    expect(Object.keys(first).sort()).toEqual(
-      ["event", "orgId", "outcome", "requestId", "tool", "ts", "userId"].sort()
-    );
-    expect(first).toMatchObject({
-      event: "tool_call",
-      orgId: "org_a",
-      userId: "user_a",
-      tool: "clear_draft",
-      outcome: "ok",
-      requestId: "req_1",
-    });
-    expect(lines[0]).not.toContain("secret");
-    const second = JSON.parse(lines[1]!) as Record<string, unknown>;
-    expect(second.tool).toBe("unknown_tool");
   });
 
-  it("classifies tool-call outcomes without reading arguments", () => {
-    const req = {
-      method: "tools/call",
-      params: { name: "clear_draft", arguments: { secret: "do-not-log" } },
-    };
-    expect(parseToolCallAudit(req, { result: { content: [] } })).toEqual({
-      tool: "clear_draft",
-      outcome: "ok",
-    });
-    expect(
-      parseToolCallAudit(req, { result: { isError: true, content: [] } })?.outcome
-    ).toBe("error");
-    expect(
-      parseToolCallAudit(req, { result: { resultType: "input_required" } })?.outcome
-    ).toBe("input_required");
-    expect(
-      parseToolCallAudit(req, {
-        result: { structuredContent: { confirmationRequired: true } },
-      })?.outcome
-    ).toBe("input_required");
-    expect(parseToolCallAudit(req, { error: { code: -1 } })?.outcome).toBe("error");
-    expect(
-      parseToolCallAudit({ method: "tools/list", params: {} }, { result: {} })
-    ).toBeUndefined();
+  it("classifies tool and protocol errors and skips other MCP methods", () => {
+    const req = { method: "tools/call", params: { name: "clear_draft" } };
+    expect(parseToolCallAudit(req, { result: { isError: true } }))
+      .toEqual({ tool: "clear_draft", result: "error", errorType: "tool_error" });
+    expect(parseToolCallAudit(req, { error: { code: -32602 } })?.errorType).toBe("invalid_request");
+    expect(parseToolCallAudit(req, { result: { resultType: "input_required" } })?.result)
+      .toBe("input_required");
+    expect(parseToolCallAudit({ method: "tools/list" }, { result: {} })).toBeUndefined();
   });
 
-  it("classifies streamed (SSE) tool-call responses, skipping notifications and foreign ids", () => {
-    const req = {
-      jsonrpc: "2.0",
-      id: 7,
-      method: "tools/call",
-      params: { name: "clear_draft", arguments: { secret: "do-not-log" } },
-    };
+  it("matches a terminal SSE event without waiting for an open stream to close", async () => {
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const req = { id: 7, method: "tools/call", params: { name: "clear_draft" } };
     const sse = [
       ": keep-alive",
       'data: {"jsonrpc":"2.0","method":"notifications/progress","params":{}}',
-      'data: {"jsonrpc":"2.0","id":99,"result":{"structuredContent":{"confirmationRequired":true}}}',
-      'data: {"jsonrpc":"2.0","id":7,"result":{"structuredContent":{"confirmationRequired":true}}}',
+      'data: {"jsonrpc":"2.0","id":99,"result":{"isError":true}}',
+      'data: {"jsonrpc":"2.0","id":7,\\n' +
+        'data: "result":{"structuredContent":{"confirmationRequired":true}}}',
       "",
-    ].join("\n");
-    expect(parseToolCallAuditFromSse(req, sse)).toEqual({
-      tool: "clear_draft",
-      outcome: "input_required",
+    ].join("\n\n").replace("\\n", "\n");
+    expect(parseToolCallAuditFromSse(req, sse)?.result).toBe("input_required");
+
+    let deferred: Promise<void> | undefined;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new TextEncoder().encode(sse)); },
     });
-    const errorSse =
-      'data: {"jsonrpc":"2.0","id":7,"error":{"code":-32000,"message":"x"}}';
-    expect(parseToolCallAuditFromSse(req, errorSse)?.outcome).toBe("error");
-    expect(parseToolCallAuditFromSse(req, ": nothing here")).toBeUndefined();
-    expect(
-      parseToolCallAuditFromSse(
-        { method: "tools/list", params: {} },
-        sse
-      )
-    ).toBeUndefined();
+    try {
+      const response = await observeToolRequest(
+        request(), requestId, () => sentinel,
+        async (audit) => {
+          audit.inspectBody(new TextEncoder().encode(JSON.stringify(req)));
+          return new Response(stream, { headers: { "Content-Type": "text/event-stream" } });
+        },
+        (task) => { deferred = task; }
+      );
+      const reader = response.body!.getReader();
+      expect((await reader.read()).done).toBe(false);
+      await deferred;
+      const log = JSON.stringify(spy.mock.calls[0]?.[0]);
+      expect(log).toContain('"result":"input_required"');
+      expect(log).toContain('"userId":null');
+      await reader.cancel();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("marks untrusted text exactly once", () => {

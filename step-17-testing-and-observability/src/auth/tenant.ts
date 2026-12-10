@@ -1,4 +1,5 @@
 import type { JWTPayload } from "jose";
+import { captureTraceOrigin, type TraceOrigin } from "../observability/trace.ts";
 
 export const ORG_ID_CLAIM = "https://stockroom.example/org_id";
 export const COMPANY_ROLES = ["admin", "member"] as const;
@@ -30,6 +31,7 @@ export interface TenantEnvelope {
   orgId: string;
   userId: string;
   requestId: string;
+  traceOrigin?: TraceOrigin;
 }
 
 const CONTROL_CHAR_REGEX = /[\u0000-\u001f\u007f]/;
@@ -157,7 +159,9 @@ export function tenantObjectName(
 export function createTenantEnvelope(
   ctx: Pick<TenantContext, "orgId" | "userId" | "requestId">
 ): TenantEnvelope {
+  const traceOrigin = captureTraceOrigin();
   return {
+    ...(traceOrigin ? { traceOrigin } : {}),
     orgId: validateTenantSegment("orgId", ctx.orgId),
     userId: validateTenantSegment("userId", ctx.userId),
     requestId: validateTenantSegment("requestId", ctx.requestId),

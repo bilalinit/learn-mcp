@@ -34,7 +34,7 @@ import {
   executeForLiveTenantInPostgres,
   resolveLiveTenantForTool,
   toolError,
-  toolErrorMessage,
+  toolErrorDetails,
   withUntrustedDataNote,
 } from "./errors";
 
@@ -435,14 +435,14 @@ export function registerDraftOrderTools(
         // rate-limit refusal leaves the confirmation usable.
         beforeNonceConsume: async () => {
           const rate = await enforceWriteRateLimit(userStateNamespace, live);
-          return rate.ok ? undefined : toolErrorMessage(rate.result);
+          return rate.ok ? undefined : toolErrorDetails(rate.result);
         },
       });
       if (gate.status === "required") {
         return gate.result;
       }
       if (gate.status === "refused") {
-        return toolError(gate.message);
+        return toolError(gate.message, gate.errorType ?? "invalid_request");
       }
 
       try {
@@ -634,14 +634,14 @@ export function registerDraftOrderTools(
         // L6: charge the write quota before burning the nonce.
         beforeNonceConsume: async () => {
           const rate = await enforceWriteRateLimit(userStateNamespace, live);
-          return rate.ok ? undefined : toolErrorMessage(rate.result);
+          return rate.ok ? undefined : toolErrorDetails(rate.result);
         },
       });
       if (submitGate.status === "required") {
         return submitGate.result;
       }
       if (submitGate.status === "refused") {
-        return toolError(submitGate.message);
+        return toolError(submitGate.message, submitGate.errorType ?? "invalid_request");
       }
 
       const idempotencyOrderId = buildOrderIdForDraft(

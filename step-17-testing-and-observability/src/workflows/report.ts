@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { traceOriginSchema } from "../observability/trace";
 import {
   COMPANY_ROLES,
   HYPERDRIVE_BINDING_NAMES,
@@ -127,6 +128,7 @@ export const salesReportTenantSchema = z.strictObject({
   orgId: tenantSegmentSchema("orgId"),
   userId: tenantSegmentSchema("userId"),
   requestId: tenantSegmentSchema("requestId"),
+  traceOrigin: traceOriginSchema.optional(),
   role: z.enum(COMPANY_ROLES),
   tier: z.enum(TENANT_TIERS),
   dbBindingName: z.enum(HYPERDRIVE_BINDING_NAMES),
@@ -163,6 +165,7 @@ export const approvalEventPayloadSchema = z.strictObject({
     orgId: tenantSegmentSchema("orgId"),
     userId: tenantSegmentSchema("userId"),
     requestId: tenantSegmentSchema("requestId"),
+    traceOrigin: traceOriginSchema.optional(),
   }),
 });
 export type ApprovalEventPayload = z.infer<typeof approvalEventPayloadSchema>;
@@ -192,6 +195,7 @@ export const confirmationEventPayloadSchema = z.strictObject({
     orgId: tenantSegmentSchema("orgId"),
     userId: tenantSegmentSchema("userId"),
     requestId: tenantSegmentSchema("requestId"),
+    traceOrigin: traceOriginSchema.optional(),
   }),
 });
 export type ConfirmationEventPayload = z.infer<

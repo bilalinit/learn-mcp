@@ -2,11 +2,15 @@ import {
   WorkflowEntrypoint,
   type WorkflowEvent,
   type WorkflowStep,
+  type WorkflowStepConfig,
+  type WorkflowStepContext,
+  type WorkflowTimeoutDuration,
 } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 import { type AuthEnv, lookupCompanyMemberStatus } from "../auth/auth";
 import { logTenantError } from "../db/redact";
 import { logBackgroundAudit } from "../security/audit";
+import { inSpan, withTracing } from "../observability/trace";
 import {
   failSalesReport,
   getSalesReportForOrg,
@@ -294,12 +298,36 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
           : "Invalid sales report Workflow params."
       );
     }
+    const runStep = <T extends Rpc.Serializable<T>>(
+      name: string,
+      configOrWork: WorkflowStepConfig | (() => Promise<T>),
+      work?: () => Promise<T>
+    ): Promise<T> => {
+      const traceStep = (callback: () => Promise<T>) => (context: WorkflowStepContext) =>
+        withTracing(this.ctx.tracing, () =>
+          inSpan("workflow.sales_report.step", params.tenant, callback,
+            { step: name, attempt: context?.attempt }, true)
+        );
+      if (typeof configOrWork === "function") {
+        return step.do(name, traceStep(configOrWork));
+      }
+      if (!work) throw new Error("Workflow step callback is required.");
+      return step.do(name, configOrWork, traceStep(work));
+    };
+    const waitForEvent = <T extends Rpc.Serializable<T>>(
+      name: string,
+      options: { type: string; timeout?: WorkflowTimeoutDuration | number }
+    ) => withTracing(this.ctx.tracing, () =>
+      inSpan("workflow.sales_report.wait", params.tenant,
+        () => step.waitForEvent<T>(name, options), { step: name }, true)
+    );
+
     const bindings = ROUTED_BINDING(this.env);
     const window = resolveSalesReportWindow(params);
 
     try {
       // 1. Mark the run running (idempotent upsert; terminal rows are never downgraded).
-      await step.do("mark run running", async () =>
+      await runStep("mark run running", async () =>
         forRoutedTenant(bindings, params.tenant, (client) =>
           markSalesReportRunning(client, params.tenant, {
             runId: params.runId,
@@ -317,7 +345,7 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
           windowStart: window.startDate,
           windowEnd: window.endDate,
         });
-        const savedInput = await step.do("request large report confirmation", async () =>
+        const savedInput = await runStep("request large report confirmation", async () =>
           forRoutedTenant(bindings, params.tenant, (client) =>
             saveInputRequest(client, params.tenant, {
               runId: params.runId,
@@ -334,7 +362,7 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
 
         let decision: "confirm" | "decline" | "cancel";
         try {
-          const confirmationEvent = await step.waitForEvent(
+          const confirmationEvent = await waitForEvent(
             "wait for large report confirmation",
             {
               type: SALES_REPORT_CONFIRMATION_EVENT,
@@ -354,7 +382,7 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
           if (!isWorkflowTimeoutError(error)) {
             throw error;
           }
-          await step.do("mark large report confirmation timed out", async () => {
+          await runStep("mark large report confirmation timed out", async () => {
             await forRoutedTenant(bindings, params.tenant, (client) =>
               timeoutSalesReport(client, params.tenant, {
                 runId: params.runId,
@@ -375,7 +403,7 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
         }
 
         // Authority at run time: re-check D1 membership, then honor the answer.
-        const confirmationOutcome = await step.do(
+        const confirmationOutcome = await runStep(
           "resolve large report confirmation",
           async () =>
             resolveConfirmationOutcome({
@@ -396,7 +424,7 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
       let after: SalesPageCursor | undefined;
       let hasMore = true;
       for (let pageIndex = 1; pageIndex <= SALES_REPORT_MAX_PAGES; pageIndex += 1) {
-        const page = await step.do(`read sales page ${pageIndex}`, async () =>
+        const page = await runStep(`read sales page ${pageIndex}`, async () =>
           forRoutedTenant(bindings, params.tenant, async (client) => {
             const partial = await readSalesPage(client, params.tenant, {
               reportYear: params.reportYear,
@@ -425,7 +453,7 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
       if (hasMore) {
         // Exactly at the cap: one probe row decides whether there is more, so
         // exactly 5,000 orders still succeeds.
-        const probe = await step.do(`check sales page ${SALES_REPORT_MAX_PAGES + 1}`, async () =>
+        const probe = await runStep(`check sales page ${SALES_REPORT_MAX_PAGES + 1}`, async () =>
           forRoutedTenant(bindings, params.tenant, (client) =>
             readSalesPage(client, params.tenant, {
               reportYear: params.reportYear,
@@ -444,7 +472,7 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
       }
 
       // 4. Compute and save the summary, then wait for a manager.
-      const summary = await step.do("compute report summary", async () => {
+      const summary = await runStep("compute report summary", async () => {
         await forRoutedTenant(bindings, params.tenant, (client) =>
           saveSalesReportCurrentStep(client, params.tenant, {
             runId: params.runId,
@@ -455,7 +483,7 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
           mergeSalesPageSummaries(pages, params.reportYear)
         );
       });
-      const savedStatus = await step.do("save report for approval", async () =>
+      const savedStatus = await runStep("save report for approval", async () =>
         forRoutedTenant(bindings, params.tenant, (client) =>
           saveSalesReportSummary(client, params.tenant, {
             runId: params.runId,
@@ -472,7 +500,7 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
       // 4. Wait for manager approval. A timeout ends the run cleanly as timed_out.
       let approval: ApprovalEventPayload;
       try {
-        const approvalEvent = await step.waitForEvent<ApprovalEventPayload>(
+        const approvalEvent = await waitForEvent<ApprovalEventPayload>(
           "wait for manager approval",
           {
             type: SALES_REPORT_APPROVAL_EVENT,
@@ -495,7 +523,7 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
         if (!isWorkflowTimeoutError(error)) {
           throw error;
         }
-        await step.do("mark report timed out", async () => {
+        await runStep("mark report timed out", async () => {
           await forRoutedTenant(bindings, params.tenant, (client) =>
             timeoutSalesReport(client, params.tenant, {
               runId: params.runId,
@@ -515,7 +543,7 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
         return { runId: params.runId, status: "timed_out", published: false };
       }
 
-      await step.do(
+      await runStep(
         "record approval",
         {
           retries: { limit: 3, delay: "2 seconds", backoff: "exponential" },
@@ -532,7 +560,7 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
       );
 
       // 5. Publish only after the D1 authority re-check passes.
-      const publishOutcome = await step.do(
+      const publishOutcome = await runStep(
         "publish report",
         {
           retries: { limit: 3, delay: "5 seconds", backoff: "exponential" },
@@ -578,8 +606,7 @@ export class GenerateSalesReportWorkflow extends WorkflowEntrypoint<
         },
         error
       );
-      await step
-        .do(
+      await runStep(
           "mark report failed",
           { retries: { limit: 2, delay: "2 seconds" } },
           async () =>

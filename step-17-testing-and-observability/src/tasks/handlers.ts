@@ -25,7 +25,7 @@ import { assertTokenScopes } from "../security/scopes";
 import type { UserState } from "../do/user-state";
 import {
   enforceWriteRateLimit,
-  toolErrorMessage,
+  toolErrorDetails,
 } from "../tools/errors";
 import {
   buildGetTaskResult,
@@ -217,7 +217,7 @@ export function registerTasksExtension(
         if (!rate.ok) {
           throw new ProtocolError(
             ProtocolErrorCode.InvalidParams,
-            toolErrorMessage(rate.result)
+            toolErrorDetails(rate.result).message
           );
         }
       }

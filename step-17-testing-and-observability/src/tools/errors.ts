@@ -1,4 +1,3 @@
-import type { Client } from "pg";
 import {
   embed,
   type EmbedEnvLike,
@@ -10,9 +9,11 @@ import type { TenantContext } from "../auth/tenant";
 import {
   ClientSafeDatabaseError,
   DatabaseConfigurationError,
+  type DatabaseClient,
   redactConnectionStrings,
 } from "../db/client";
-import { logTenantError } from "../db/redact";
+import { logOperationError, logTenantError } from "../db/redact";
+import { isToolErrorType, type ToolErrorType } from "../security/tool-errors";
 import { forRoutedTenant, type TenantDatabaseBindings } from "../db/router";
 import type { UserState } from "../do/user-state";
 import { getUserStateStub } from "../do/user-state-helpers";
@@ -20,21 +21,23 @@ import { getUserStateStub } from "../do/user-state-helpers";
 export type ToolErrorResult = {
   isError: true;
   content: Array<{ type: "text"; text: string }>;
+  structuredContent: { errorType: ToolErrorType };
 };
 
-export function toolError(text: string): ToolErrorResult {
+export function toolError(text: string, errorType: ToolErrorType = "tool_error"): ToolErrorResult {
   return {
     isError: true,
     content: [{ type: "text", text }],
+    structuredContent: { errorType: isToolErrorType(errorType) ? errorType : "tool_error" },
   };
 }
 
-/** Plain text of a tool-error result (for refusal messages outside tool-shape responses). */
-export function toolErrorMessage(result: ToolErrorResult): string {
-  const first = result.content[0];
-  return first?.type === "text"
-    ? first.text
-    : "Rate limit reached. Please retry in a moment.";
+/** Keep the classification when a confirmation gate rejects before consuming its nonce. */
+export function toolErrorDetails(result: ToolErrorResult): { message: string; errorType: ToolErrorType } {
+  return {
+    message: result.content[0]?.text ?? "The tool could not complete this request.",
+    errorType: result.structuredContent.errorType,
+  };
 }
 
 /**
@@ -46,37 +49,21 @@ export function databaseToolError(
   action: string,
   options?: { transientRetryHint?: string }
 ): ToolErrorResult {
+  logOperationError(action, error);
   if (error instanceof DatabaseConfigurationError) {
-    console.error(
-      `Database configuration error while ${action}:`,
-      redactConnectionStrings(error.message)
-    );
     return toolError(
-      `Database configuration is missing or invalid while ${action}. Configure the HYPERDRIVE binding and retry.`
+      `Database configuration is missing or invalid while ${action}. Configure the HYPERDRIVE binding and retry.`,
+      "internal"
     );
   }
 
   if (error instanceof ClientSafeDatabaseError) {
     const safeMessage = redactConnectionStrings(error.message);
-    console.error(`Database state error while ${action}:`, safeMessage);
     return toolError(safeMessage);
   }
 
-  const pgCode =
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    typeof (error as { code?: unknown }).code === "string"
-      ? (error as { code: string }).code
-      : undefined;
-  const sanitizedForLog = redactConnectionStrings(error);
-  console.error(
-    `Postgres error while ${action}${pgCode ? ` [${pgCode}]` : ""}:`,
-    sanitizedForLog
-  );
-
   const guidance = options?.transientRetryHint ?? "Please retry in a moment.";
-  return toolError(`Temporary database error while ${action}. ${guidance}`);
+  return toolError(`Temporary database error while ${action}. ${guidance}`, "internal");
 }
 
 /**
@@ -118,7 +105,8 @@ export async function resolveLiveTenantForTool(
     return {
       ok: false,
       result: toolError(
-        "Forbidden (403): Your membership in this company is no longer active."
+        "Forbidden (403): Your membership in this company is no longer active.",
+        "forbidden"
       ),
     };
   }
@@ -145,7 +133,8 @@ export async function requireLiveAdminForTool(
     return {
       ok: false,
       result: toolError(
-        `Forbidden (403): Only company admins can call ${toolName}. Your current role in "${live.companyName}" is "${live.role}".`
+        `Forbidden (403): Only company admins can call ${toolName}. Your current role in "${live.companyName}" is "${live.role}".`,
+        "forbidden"
       ),
     };
   }
@@ -207,7 +196,8 @@ async function enforceUserStateRateLimit(
       return {
         ok: false,
         result: toolError(
-          `Rate limit reached: you have used all ${rate.limit} ${label} allowed per minute for your user account in "${tenant.companyName}". You can try again in ${rate.retryAfterSeconds} second(s) (at ${rate.retryAt}). Retrying sooner will not work.`
+          `Rate limit reached: you have used all ${rate.limit} ${label} allowed per minute for your user account in "${tenant.companyName}". You can try again in ${rate.retryAfterSeconds} second(s) (at ${rate.retryAt}). Retrying sooner will not work.`,
+          "rate_limited"
         ),
       };
     }
@@ -270,7 +260,7 @@ export async function executeForLiveTenantInPostgres<T>(
   bindings: TenantDatabaseBindings,
   tenant: TenantContext,
   action: string,
-  fn: (client: Client, liveTenant: TenantContext) => Promise<T>,
+  fn: (client: DatabaseClient, liveTenant: TenantContext) => Promise<T>,
   options?: { transientRetryHint?: string }
 ): Promise<
   | { ok: true; tenant: TenantContext; data: T }

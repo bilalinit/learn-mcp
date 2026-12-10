@@ -19,7 +19,6 @@ export default defineConfig(async () => {
       include: [
         "test/durable-objects-unit.test.ts",
         "test/events-do-unit.test.ts",
-        "test/security-unit.test.ts",
         "test/security-do-unit.test.ts",
       ],
       testTimeout: 60_000,
@@ -27,7 +26,7 @@ export default defineConfig(async () => {
     },
     plugins: [
       cloudflareTest({
-        wrangler: { configPath: "./wrangler.jsonc" },
+        config: true,
         remoteBindings: false,
         miniflare: {
           hyperdrives: {

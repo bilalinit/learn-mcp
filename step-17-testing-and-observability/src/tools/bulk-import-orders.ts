@@ -1,6 +1,7 @@
 import { type McpServer, requireScopes } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { createTenantEnvelope, type TenantContext } from "../auth/tenant";
+import { inSpan } from "../observability/trace";
 import {
   createOrderImportRecord,
   markOrderImportDispatchFailed,
@@ -31,7 +32,7 @@ import {
   executeForLiveTenantInPostgres,
   requireLiveAdminForTool,
   toolError,
-  toolErrorMessage,
+  toolErrorDetails,
 } from "./errors";
 
 /**
@@ -205,14 +206,14 @@ export function registerBulkImportOrdersTool(
         // L6: charge the write quota before burning the nonce.
         beforeNonceConsume: async () => {
           const rate = await enforceWriteRateLimit(userStateNamespace, live);
-          return rate.ok ? undefined : toolErrorMessage(rate.result);
+          return rate.ok ? undefined : toolErrorDetails(rate.result);
         },
       });
       if (gate.status === "required") {
         return gate.result;
       }
       if (gate.status === "refused") {
-        return toolError(gate.message);
+        return toolError(gate.message, gate.errorType ?? "invalid_request");
       }
 
       const dbInit = await executeForLiveTenantInPostgres(
@@ -233,7 +234,9 @@ export function registerBulkImportOrdersTool(
 
       try {
         for (const sendChunk of sizedChunks.chunks) {
-          await orderImportsQueue.sendBatch(sendChunk);
+          await inSpan("queue.order_import.send", envelope, () =>
+            orderImportsQueue.sendBatch(sendChunk)
+          );
         }
       } catch (error) {
         logTenantError("Failed to enqueue bulk order import batches:", live, error);

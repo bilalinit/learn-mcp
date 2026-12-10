@@ -17,7 +17,7 @@ import {
   enforceWriteRateLimit,
   requireLiveAdminForTool,
   toolError,
-  toolErrorMessage,
+  toolErrorDetails,
 } from "./errors";
 
 /**
@@ -109,14 +109,14 @@ export function registerInviteMemberTool(
             userStateNamespace,
             liveAdmin
           );
-          return rate.ok ? undefined : toolErrorMessage(rate.result);
+          return rate.ok ? undefined : toolErrorDetails(rate.result);
         },
       });
       if (gate.status === "required") {
         return gate.result;
       }
       if (gate.status === "refused") {
-        return toolError(gate.message);
+        return toolError(gate.message, gate.errorType ?? "invalid_request");
       }
 
       // L1: re-resolve live admin authority immediately before the write.
