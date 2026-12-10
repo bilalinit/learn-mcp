@@ -4,7 +4,8 @@ dist/
 coverage/
 *.log
 
-# Cloudflare Wrangler local state
+# Cloudflare CLI (cf) build output and generated types, and local runtime state
+.cloudflare/
 .wrangler/
 
 # Secrets: never commit these (your fork is public)

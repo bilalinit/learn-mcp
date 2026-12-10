@@ -94,7 +94,7 @@ Read the Cloudflare Workflows docs (https://developers.cloudflare.com/workflows/
 **3. Write the Workflow.**
 
 ```text
-Create the generate_sales_report Workflow class and bind it in the wrangler config. Split the work into named steps: read a year of orders from Neon in pages, compute totals by month, product and customer, and save the report to a reports table in Neon owned by the user. Make each step safe to retry, and explain why each one is idempotent.
+Create the generate_sales_report Workflow class, declare it with exports.workflow and bind it with bindings.workflow in cloudflare.config.ts. Split the work into named steps: read a year of orders from Neon in pages, compute totals by month, product and customer, and save the report to a reports table in Neon owned by the user. Make each step safe to retry, and explain why each one is idempotent.
 ```
 
 **4. Drive it from tools.**
