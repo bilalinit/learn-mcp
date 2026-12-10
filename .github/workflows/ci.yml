@@ -1,4 +1,4 @@
-name: Step 08, Step 09, Step 10, Step 11, Step 12, Step 13, Step 14 & Step 15 CI
+name: Step 08, Step 09, Step 10, Step 11, Step 12, Step 13, Step 14, Step 15 & Step 16 CI
 
 on:
   push:
@@ -11,6 +11,7 @@ on:
       - "step-13-cloudflare-workflows/**"
       - "step-14-tasks/**"
       - "step-15-events/**"
+      - "step-16-security-hardening/**"
       - ".github/workflows/ci.yml"
   pull_request:
     paths:
@@ -22,6 +23,7 @@ on:
       - "step-13-cloudflare-workflows/**"
       - "step-14-tasks/**"
       - "step-15-events/**"
+      - "step-16-security-hardening/**"
       - ".github/workflows/ci.yml"
 
 permissions:
@@ -220,6 +222,32 @@ jobs:
         run: npm run typecheck
       - name: Run pure unit tests (embedder, splitter, widget bundles, skills, queues, workflows, tasks, and events)
         run: npx vitest run test/embed-unit.test.ts test/widgets-unit.test.ts test/skills-unit.test.ts test/queues-unit.test.ts test/workflows-unit.test.ts test/tasks-unit.test.ts test/events-unit.test.ts
+      - name: Run UserState Durable Object unit tests (without Neon)
+        run: npx vitest run --config vitest.do-unit.config.ts
+      - name: Run retrieval eval with deterministic test embedder
+        env:
+          USE_TEST_EMBEDDER: "1"
+        run: npm run eval:retrieval -- --test-embedder --in-memory
+
+  step-16-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-16-security-hardening
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-16-security-hardening/package-lock.json
+      - run: npm ci
+      - name: Build self-contained MCP Apps widgets
+        run: npm run build:widgets
+      - name: Typecheck Worker and widgets without .dev.vars
+        run: npm run typecheck
+      - name: Run pure unit tests (embedder, splitter, widget bundles, skills, queues, workflows, tasks, events, and security)
+        run: npx vitest run test/embed-unit.test.ts test/widgets-unit.test.ts test/skills-unit.test.ts test/queues-unit.test.ts test/workflows-unit.test.ts test/tasks-unit.test.ts test/events-unit.test.ts test/security-unit.test.ts
       - name: Run UserState Durable Object unit tests (without Neon)
         run: npx vitest run --config vitest.do-unit.config.ts
       - name: Run retrieval eval with deterministic test embedder

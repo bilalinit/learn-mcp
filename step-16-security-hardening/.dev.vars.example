@@ -1,0 +1,34 @@
+# Copy this file to .dev.vars for local `npm run dev` in Step 16 (never commit .dev.vars).
+# Keep .dev.vars strictly to Worker runtime secrets so `wrangler types` and Worker `Env`
+# never include Neon owner or role-management credentials.
+# Generate a strong secret (32+ chars) with: npx auth secret
+# For production deploy, set Worker secrets:
+#   BETTER_AUTH_URL=https://learn-mcp-step-16.<your-subdomain>.workers.dev
+BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters-for-local-dev
+BETTER_AUTH_URL=http://localhost:8787
+# HMAC key (32+ bytes) that seals elicitation `requestState` confirmations in Step 16.
+# Set the same value as a Worker secret for deploys (`wrangler secret put REQUEST_STATE_SECRET`).
+REQUEST_STATE_SECRET=replace-with-at-least-32-random-characters-for-local-dev
+
+# CLI scripts (npm run db:migrate, npm run db:migrate:all, and npm run db:seed against dev)
+# read owner credentials from a separate git-ignored `.dev.vars.db` file (never `.dev.vars`):
+# DATABASE_URL=postgresql://USER:PASSWORD@ep-your-dev-endpoint.region.aws.neon.tech/neondb?sslmode=verify-full
+# ENTERPRISE_DATABASE_URL=postgresql://USER:PASSWORD@ep-your-dev-endpoint.region.aws.neon.tech/neondb_enterprise?sslmode=verify-full
+# STEP16_DATABASE_URL=postgresql://USER:PASSWORD@ep-your-STEP16-endpoint.region.aws.neon.tech/neondb?sslmode=verify-full
+# STEP16_ENTERPRISE_DATABASE_URL=postgresql://USER:PASSWORD@ep-your-STEP16-endpoint.region.aws.neon.tech/neondb_enterprise?sslmode=verify-full
+# CONNECTOR_ROLE_PASSWORD=replace-with-at-least-16-random-characters-for-dev-connector
+
+# Vitest (`npm test` against your dedicated Neon test branch) reads these from a
+# separate git-ignored `.dev.vars.test` file (never point tests at dev or production):
+# TEST_DATABASE_URL=postgresql://USER:PASSWORD@ep-your-test-endpoint.region.aws.neon.tech/neondb?sslmode=verify-full
+# TEST_ENTERPRISE_DATABASE_URL=postgresql://USER:PASSWORD@ep-your-test-endpoint.region.aws.neon.tech/neondb_enterprise?sslmode=verify-full
+# TEST_HYPERDRIVE_DATABASE_URL=postgresql://stockroom_connector:PASSWORD@ep-your-test-endpoint.region.aws.neon.tech/neondb?sslmode=verify-full
+# TEST_HYPERDRIVE_ENTERPRISE_DATABASE_URL=postgresql://stockroom_connector:PASSWORD@ep-your-test-endpoint.region.aws.neon.tech/neondb_enterprise?sslmode=verify-full
+# CONNECTOR_ROLE_PASSWORD=replace-with-at-least-16-random-characters-for-test-connector
+
+# CLI embedding & retrieval eval scripts (`npm run embed`, `npm run eval:retrieval`)
+# read Workers AI credentials from a separate git-ignored `.dev.vars.ai` file
+# (never name it CLOUDFLARE_API_TOKEN, because Wrangler uses that for deploys):
+# CLOUDFLARE_ACCOUNT_ID=your-cloudflare-account-id
+# WORKERS_AI_API_TOKEN=replace-with-workers-ai-api-token
+# USE_TEST_EMBEDDER=1
