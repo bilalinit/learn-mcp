@@ -13,7 +13,7 @@ By the end I want to understand: How tests, evals, logs, traces, and automated b
 
 ## What Was Built and Verified
 
-All 32 test files (256 tests), retrieval checks, type checks, architecture checks, and dependency audits passed locally with zero production vulnerabilities. Live checks in **Claude Desktop** (`claude.png`), **ChatGPT** (`chatgpt.png`), and the **Cloudflare Observability dashboard** (`trace.png`) confirmed the tools, widgets, and full request trace working end to end.
+All 32 test files (256 tests), retrieval checks, type checks, architecture checks, and dependency audits passed locally with zero production vulnerabilities. Live checks in **Claude Desktop** (`claude.png`), **ChatGPT** (`chatgpt.png`), the eval results (`eval-results.png`), the **Cloudflare Observability dashboard** (`trace.png`, `trace-2.png`), and **GitHub Actions** (`ci.png`) confirmed the tools, widgets, traces, and CI checks working end to end.
 
 ## Architecture Check Failure Drill
 
