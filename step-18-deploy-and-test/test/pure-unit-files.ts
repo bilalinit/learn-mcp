@@ -1,0 +1,15 @@
+export const PURE_UNIT_TEST_FILES = new Set([
+  "test/embed-unit.test.ts",
+  "test/queues-unit.test.ts",
+  "test/skills-unit.test.ts",
+  "test/widgets-unit.test.ts",
+  "test/workflows-unit.test.ts",
+  "test/tasks-unit.test.ts",
+  "test/events-unit.test.ts",
+  "test/security-unit.test.ts",
+  "test/eval-unit.test.ts",
+  "test/audit-unit.test.ts",
+  "test/trace-unit.test.ts",
+  "test/config-modes-unit.test.ts",
+  "test/migration-env-unit.test.ts",
+]);

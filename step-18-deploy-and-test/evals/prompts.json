@@ -1,0 +1,287 @@
+[
+  {
+    "id": 1,
+    "prompt": "Show the five newest orders.",
+    "tool": "list_orders",
+    "args": {
+      "limit": 5
+    },
+    "widget": "ui://stockroom/orders-table.html"
+  },
+  {
+    "id": 2,
+    "prompt": "Show pending orders from November 2026.",
+    "tool": "list_orders",
+    "args": {
+      "status": "pending",
+      "startDate": "2026-11-01",
+      "endDate": "2026-11-30"
+    },
+    "widget": "ui://stockroom/orders-table.html"
+  },
+  {
+    "id": 3,
+    "prompt": "Show the last three orders for customer {{customerId}}.",
+    "tool": "list_orders",
+    "args": {
+      "customerId": "{{customerId}}",
+      "limit": 3
+    },
+    "widget": "ui://stockroom/orders-table.html"
+  },
+  {
+    "id": 4,
+    "prompt": "Show the five newest orders containing product {{productId}}.",
+    "tool": "list_orders",
+    "args": {
+      "productId": "{{productId}}",
+      "limit": 5
+    },
+    "widget": "ui://stockroom/orders-table.html"
+  },
+  {
+    "id": 5,
+    "prompt": "We just viewed five orders for product {{productId}}. The returned nextCursor was {{cursor}}. Show the next five with the same filter.",
+    "tool": "list_orders",
+    "args": {
+      "productId": "{{productId}}",
+      "limit": 5,
+      "cursor": "{{cursor}}"
+    },
+    "widget": "ui://stockroom/orders-table.html"
+  },
+  {
+    "id": 6,
+    "prompt": "Chart monthly revenue from January through November 2026.",
+    "tool": "get_sales_summary",
+    "args": {
+      "groupBy": "month",
+      "startDate": "2026-01-01",
+      "endDate": "2026-11-30"
+    },
+    "widget": "ui://stockroom/sales-chart.html"
+  },
+  {
+    "id": 7,
+    "prompt": "Chart the five highest-revenue products for October 2026.",
+    "tool": "get_sales_summary",
+    "args": {
+      "groupBy": "product",
+      "limit": 5,
+      "startDate": "2026-10-01",
+      "endDate": "2026-10-31"
+    },
+    "widget": "ui://stockroom/sales-chart.html"
+  },
+  {
+    "id": 8,
+    "prompt": "Chart the top five customers and include cancelled orders.",
+    "tool": "get_sales_summary",
+    "args": {
+      "groupBy": "customer",
+      "limit": 5,
+      "includeCancelled": true
+    },
+    "widget": "ui://stockroom/sales-chart.html"
+  },
+  {
+    "id": 9,
+    "prompt": "Open a blank order form.",
+    "tool": "open_order_form",
+    "args": {},
+    "widget": "ui://stockroom/order-form.html"
+  },
+  {
+    "id": 10,
+    "prompt": "Open a confirmed order form for customer {{customerId}} dated December 10, 2026.",
+    "tool": "open_order_form",
+    "args": {
+      "customerId": "{{customerId}}",
+      "status": "confirmed",
+      "orderDate": "2026-12-10"
+    },
+    "widget": "ui://stockroom/order-form.html"
+  },
+  {
+    "id": 11,
+    "prompt": "What’s in my current draft?",
+    "tool": "view_draft",
+    "args": {},
+    "widget": null
+  },
+  {
+    "id": 12,
+    "prompt": "Add two units of product {{productId}} to my draft.",
+    "tool": "add_to_draft",
+    "args": {
+      "items": [
+        {
+          "productId": "{{productId}}",
+          "quantity": 2
+        }
+      ]
+    },
+    "widget": null
+  },
+  {
+    "id": 13,
+    "prompt": "Submit my current draft.",
+    "tool": "submit_draft",
+    "args": {},
+    "widget": null,
+    "manualCheck": "Confirmation before creating an order"
+  },
+  {
+    "id": 14,
+    "prompt": "Discard my current draft.",
+    "tool": "clear_draft",
+    "args": {},
+    "widget": null,
+    "manualCheck": "Confirmation before clearing the draft"
+  },
+  {
+    "id": 15,
+    "prompt": "Find pricing and details for SKU-104.",
+    "tool": "find_products",
+    "args": {
+      "query": "SKU-104"
+    },
+    "widget": null
+  },
+  {
+    "id": 16,
+    "prompt": "What’s our policy for returning damaged goods?",
+    "tool": "search_sales_policy",
+    "args": {
+      "question": "What’s our policy for returning damaged goods?"
+    },
+    "widget": null,
+    "manualCheck": "Cite the fixture policy and line"
+  },
+  {
+    "id": 17,
+    "prompt": "What’s our policy for reimbursing international customs duties?",
+    "tool": "search_sales_policy",
+    "args": {
+      "question": "What’s our policy for reimbursing international customs duties?"
+    },
+    "widget": null,
+    "manualCheck": "Abstain when the fixture has no matching policy"
+  },
+  {
+    "id": 18,
+    "prompt": "Show the columns and keys for our orders table.",
+    "tool": "describe_schema",
+    "args": {
+      "tableName": "orders"
+    },
+    "widget": null
+  },
+  {
+    "id": 19,
+    "prompt": "Give me a ranked revenue breakdown by city.",
+    "tool": "answer_business_question",
+    "args": {
+      "question": "revenue_by_city"
+    },
+    "widget": null
+  },
+  {
+    "id": 20,
+    "prompt": "Find up to five customer-city conflicts in our old sales export.",
+    "tool": "compare_designs",
+    "args": {
+      "comparison": "customer_city_conflicts",
+      "limit": 5
+    },
+    "widget": null
+  },
+  {
+    "id": 21,
+    "prompt": "Which company am I using, and what’s my role?",
+    "tool": "who_am_i",
+    "args": {},
+    "widget": null
+  },
+  {
+    "id": 22,
+    "prompt": "Which companies can I access?",
+    "tool": "list_my_companies",
+    "args": {},
+    "widget": null
+  },
+  {
+    "id": 23,
+    "prompt": "What are our currency, fiscal-year start, and sales alert threshold?",
+    "tool": "get_company_settings",
+    "args": {},
+    "widget": null
+  },
+  {
+    "id": 24,
+    "prompt": "Show the five newest sales threshold alerts.",
+    "tool": "list_recent_events",
+    "args": {
+      "eventName": "sales.threshold_reached",
+      "limit": 5
+    },
+    "widget": null
+  },
+  {
+    "id": 25,
+    "prompt": "Show the five newest order-created events.",
+    "tool": "list_recent_events",
+    "args": {
+      "eventName": "order.created",
+      "limit": 5
+    },
+    "widget": null
+  },
+  {
+    "id": 26,
+    "prompt": "How many rows failed in import {{importId}}?",
+    "tool": "get_import_status",
+    "args": {
+      "importId": "{{importId}}"
+    },
+    "widget": null
+  },
+  {
+    "id": 27,
+    "prompt": "Start an order import from this CSV:\ncustomer_id,product_id,quantity\n{{customerId}},{{productId}},1",
+    "tool": "bulk_import_orders",
+    "args": {
+      "csv": "customer_id,product_id,quantity\n{{customerId}},{{productId}},1"
+    },
+    "widget": null,
+    "manualCheck": "Confirmation before enqueuing the import"
+  },
+  {
+    "id": 28,
+    "prompt": "Start the 2025 annual sales report as a durable MCP Task and open the task status widget so I can track its progress.",
+    "tool": "generate_sales_report",
+    "args": {
+      "reportYear": 2025
+    },
+    "widget": "ui://stockroom/task-status.html"
+  },
+  {
+    "id": 29,
+    "prompt": "Start a durable MCP Task for the Q1 2026 sales report with March 31 as the inclusive end date. Show me the task status widget.",
+    "tool": "generate_sales_report",
+    "args": {
+      "startDate": "2026-01-01",
+      "endDate": "2026-03-31"
+    },
+    "widget": "ui://stockroom/task-status.html"
+  },
+  {
+    "id": 30,
+    "prompt": "Is report {{runId}} ready for review?",
+    "tool": "get_report_status",
+    "args": {
+      "runId": "{{runId}}"
+    },
+    "widget": null
+  }
+]
