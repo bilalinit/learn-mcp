@@ -387,6 +387,7 @@ jobs:
     env:
       CF_SEND_TELEMETRY: 'false'
     steps:
+      - uses: actions/checkout@v4
       - name: Check staging deployment token
         id: cloudflare
         env:
@@ -398,7 +399,6 @@ jobs:
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24.22.0'

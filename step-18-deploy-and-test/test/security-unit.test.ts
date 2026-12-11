@@ -103,7 +103,7 @@ describe("Step 18 confirmation secret and codec", () => {
       jti: "nonce-1",
     });
 
-    const tampered = wire.slice(0, -2) + (wire.endsWith("A") ? "B" : "A") + wire.slice(-1);
+    const tampered = wire.slice(0, -2) + (wire.slice(-2, -1) === "A" ? "B" : "A") + wire.slice(-1);
     await expect(gateA.codec.verify(tampered, ctx as never)).rejects.toThrow();
 
     const gateB = createConfirmationGate(SECRET, TENANT_B);
