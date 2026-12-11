@@ -15,7 +15,7 @@ By the end I want to understand: How to isolate staging and production safely, g
 
 ## What Was Built and Verified
 
-All 34 test files (266 tests), retrieval checks, type checks, architecture checks, and dependency audits passed locally with zero production vulnerabilities. Live checks in **Claude Desktop** (`claude.png`) and **ChatGPT** (`chatgpt.png`) confirmed the production server, all four widgets, draft confirmation protection, and report generation working end to end, with results recorded in `CROSS_CLIENT_TEST_PLAN.md` and `RELEASE_CHECKLIST.md`.
+All 34 test files (266 tests), retrieval checks, type checks, architecture checks, and dependency audits passed locally with zero production vulnerabilities, and the full **GitHub Actions** CI pipeline (`ci.png`, run #30 on commit `4086b1e`) passed all checks, DB/tenant-isolation integration tests, and staging smoke checks. Live checks in **Claude Desktop** (`claude.png`) and **ChatGPT** (`chatgpt.png`) confirmed the production server, all four widgets, draft confirmation protection, and report generation working end to end, with results recorded in `CROSS_CLIENT_TEST_PLAN.md` and `RELEASE_CHECKLIST.md`.
 
 ## How to Run
 
