@@ -135,6 +135,7 @@ jobs:
       contents: read
     steps:
       - name: Verify the approved SHA passed staging
+        working-directory: "."
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ inputs.release_sha }}
