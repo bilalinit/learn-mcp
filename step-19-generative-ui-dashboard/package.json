@@ -1,0 +1,63 @@
+{
+  "name": "learn-mcp-step-19",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build:widgets && cf dev --mode development",
+    "build:widgets": "node scripts/build-widgets.ts",
+    "test": "npm run build:widgets && vitest run",
+    "typecheck": "npm run build:widgets && cf workers types --mode development && tsc && tsc -p widgets/tsconfig.json --noEmit",
+    "test:pure": "node scripts/test-pure.ts",
+    "test:baseline": "vitest run test/dashboard-unit.test.ts test/widgets-unit.test.ts test/skills-unit.test.ts test/config-modes-unit.test.ts test/migration-env-unit.test.ts",
+    "db:verify-test": "node scripts/verify-test-connections.ts",
+    "db:migrate": "node scripts/migrate.ts",
+    "db:migrate:all": "node scripts/migrate-all.ts",
+    "db:seed": "node scripts/seed.ts",
+    "embed": "node scripts/embed.ts",
+    "eval:retrieval": "node scripts/eval-retrieval.ts",
+    "evals": "node scripts/run-evals.ts",
+    "check:architecture": "bash scripts/check-architecture.sh",
+    "smoke": "node scripts/run-evals.ts --smoke",
+    "deploy": "npm run deploy:production",
+    "build:staging": "npm run build:widgets && cf build --mode staging",
+    "deploy:staging": "npm run build:widgets && cf deploy --mode staging",
+    "deploy:staging:prebuilt": "cf deploy --prebuilt --mode staging",
+    "deploy:production": "npm run build:widgets && cf deploy --mode production",
+    "deploy:production:prebuilt": "cf deploy --prebuilt --mode production",
+    "build": "npm run build:production",
+    "build:production": "npm run build:widgets && cf build --mode production"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "1.7.29",
+    "@better-auth/mcp": "1.7.29",
+    "@better-auth/oauth-provider": "1.7.29",
+    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.34.1",
+    "better-auth": "1.7.29",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "overrides": {
+    "workerd": "1.20261207.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "@cloudflare/vitest-plugin": "1.10.0",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "cf": "1.0.0",
+    "jose": "6.3.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vite-plugin-singlefile": "2.3.4",
+    "vitest": "4.1.12"
+  }
+}

@@ -372,9 +372,25 @@ jobs:
           npx vitest run --exclude "**/*-unit.test.ts"
           npx vitest run test/tenant-unit.test.ts
 
-  step-18-staging:
+  step-18-staging-changes:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [step-18-check, step-18-integration]
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the complete push for Step 18 changes
+        id: diff
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: bash .github/scripts/step-18-staging-changes.sh "$BEFORE_SHA" "$AFTER_SHA" >> "$GITHUB_OUTPUT"
+
+  step-18-staging:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.step-18-staging-changes.outputs.changed == 'true'
+    needs: [step-18-check, step-18-integration, step-18-staging-changes]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: step-18-staging

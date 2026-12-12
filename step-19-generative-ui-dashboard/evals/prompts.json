@@ -1,0 +1,367 @@
+[
+  {
+    "id": 1,
+    "intent": "period-review",
+    "prompt": "How did we do in calendar Q2 2026? Show April through June by month, from April 1 to June 30.",
+    "expectedCalls": [
+      {
+        "tool": "get_sales_summary",
+        "args": {
+          "groupBy": "month",
+          "startDate": "2026-04-01",
+          "endDate": "2026-06-30"
+        },
+        "widget": "ui://stockroom/sales-chart.html"
+      }
+    ],
+    "manualCheck": "Check the full-period KPI totals and the monthly chart; capped rows must not replace full totals."
+  },
+  {
+    "id": 2,
+    "intent": "period-review",
+    "prompt": "Show a monthly sales review for January 1 to March 31, 2026, and tell me which currency and fiscal-year start my company uses.",
+    "expectedCalls": [
+      {
+        "tool": "get_company_settings",
+        "args": {},
+        "widget": null
+      },
+      {
+        "tool": "get_sales_summary",
+        "args": {
+          "groupBy": "month",
+          "startDate": "2026-01-01",
+          "endDate": "2026-03-31"
+        },
+        "widget": "ui://stockroom/sales-chart.html"
+      }
+    ],
+    "manualCheck": "Check company settings and the supplied dates across widget and text."
+  },
+  {
+    "id": 3,
+    "intent": "revenue-change",
+    "prompt": "April 2026 looked weaker than March. Which product and customer sales contributed most to the revenue change?",
+    "expectedCalls": [
+      {
+        "tool": "get_sales_insights",
+        "args": {
+          "kind": "comparison",
+          "month": "2026-04",
+          "baselineMonth": "2026-03"
+        },
+        "widget": "ui://stockroom/dashboard.html"
+      }
+    ],
+    "manualCheck": "Check both month totals and separate product/customer contributions. The answer does not infer a cause."
+  },
+  {
+    "id": 4,
+    "intent": "revenue-change",
+    "prompt": "Compare sales revenue in February 2026 with May 2026 and show the largest recorded changes.",
+    "expectedCalls": [
+      {
+        "tool": "get_sales_insights",
+        "args": {
+          "kind": "comparison",
+          "month": "2026-05",
+          "baselineMonth": "2026-02"
+        },
+        "widget": "ui://stockroom/dashboard.html"
+      }
+    ],
+    "manualCheck": "Check the nonconsecutive months and totals. Switch the breakdown and ask what changed to check follow-up context."
+  },
+  {
+    "id": 5,
+    "intent": "top-products",
+    "prompt": "Show May 2026’s five highest-revenue products, from May 1 through May 31.",
+    "expectedCalls": [
+      {
+        "tool": "get_sales_summary",
+        "args": {
+          "groupBy": "product",
+          "startDate": "2026-05-01",
+          "endDate": "2026-05-31",
+          "limit": 5
+        },
+        "widget": "ui://stockroom/sales-chart.html"
+      }
+    ],
+    "manualCheck": "Check the revenue ranking and full-period totals."
+  },
+  {
+    "id": 6,
+    "intent": "top-products",
+    "prompt": "Rank the top three products by revenue for April 1–30, 2026. Include cancelled orders for this view.",
+    "expectedCalls": [
+      {
+        "tool": "get_sales_summary",
+        "args": {
+          "groupBy": "product",
+          "startDate": "2026-04-01",
+          "endDate": "2026-04-30",
+          "limit": 3,
+          "includeCancelled": true
+        },
+        "widget": "ui://stockroom/sales-chart.html"
+      }
+    ],
+    "manualCheck": "Check the three-row cap and the cancelled-order note. Apply a new date range and inspect follow-up context."
+  },
+  {
+    "id": 7,
+    "intent": "pending-orders",
+    "prompt": "Which orders are pending between May 7 and June 5, 2026, inclusive?",
+    "expectedCalls": [
+      {
+        "tool": "list_orders",
+        "args": {
+          "startDate": "2026-05-07",
+          "endDate": "2026-06-05",
+          "status": "pending"
+        },
+        "widget": "ui://stockroom/orders-table.html"
+      }
+    ],
+    "manualCheck": "Check the date and status filters and pagination."
+  },
+  {
+    "id": 8,
+    "intent": "pending-orders",
+    "prompt": "Show only the first five pending orders from May 1 to May 31, 2026.",
+    "expectedCalls": [
+      {
+        "tool": "list_orders",
+        "args": {
+          "startDate": "2026-05-01",
+          "endDate": "2026-05-31",
+          "status": "pending",
+          "limit": 5
+        },
+        "widget": "ui://stockroom/orders-table.html"
+      }
+    ],
+    "manualCheck": "Check the five-row limit and pending status. Check the empty state if the fixture has no matches."
+  },
+  {
+    "id": 9,
+    "intent": "forecast",
+    "prompt": "Show the forecast we could have made at the start of January 2026 for the first three months of 2026.",
+    "expectedCalls": [
+      {
+        "tool": "get_sales_insights",
+        "args": {
+          "kind": "forecast",
+          "month": "2026-01",
+          "months": 3
+        },
+        "widget": "ui://stockroom/dashboard.html"
+      }
+    ],
+    "manualCheck": "Check the December UTC cutoff, three-month average, excluded later backfills, and visibly labelled projections."
+  },
+  {
+    "id": 10,
+    "intent": "forecast",
+    "prompt": "Could our records support a forecast for March 2025, using what was recorded before March? If they’re too thin, tell me.",
+    "expectedCalls": [
+      {
+        "tool": "get_sales_insights",
+        "args": {
+          "kind": "forecast",
+          "month": "2025-03"
+        },
+        "widget": "ui://stockroom/dashboard.html"
+      }
+    ],
+    "manualCheck": "Expected fixture outcome is insufficient history. The view and answer give no projected revenue."
+  },
+  {
+    "id": 11,
+    "intent": "draft",
+    "prompt": "What’s in my current draft order? Show the line items and quantities.",
+    "expectedCalls": [
+      {
+        "tool": "view_draft",
+        "args": {},
+        "widget": "ui://stockroom/dashboard.html"
+      }
+    ],
+    "manualCheck": "Check only the signed-in user’s draft. The request causes no write."
+  },
+  {
+    "id": 12,
+    "intent": "draft",
+    "prompt": "Put my current draft order and my most recent pending CSV import side by side so I know what’s left to do.",
+    "expectedCalls": [
+      {
+        "tool": "view_draft",
+        "args": {},
+        "widget": "ui://stockroom/dashboard.html"
+      },
+      {
+        "tool": "get_import_status",
+        "args": {
+          "pendingOnly": true
+        },
+        "widget": "ui://stockroom/dashboard.html"
+      }
+    ],
+    "manualCheck": "Check that both calls yield the appropriate distinct views even though both use the same resource URI."
+  },
+  {
+    "id": 13,
+    "intent": "imports",
+    "prompt": "How many rows failed in my last CSV import? Show the diagnostic next to each failed row number.",
+    "expectedCalls": [
+      {
+        "tool": "get_import_status",
+        "args": {},
+        "widget": "ui://stockroom/dashboard.html"
+      }
+    ],
+    "manualCheck": "Check latest owned import, failure count, and a capped diagnostics table."
+  },
+  {
+    "id": 14,
+    "intent": "imports",
+    "prompt": "Is my most recent queued or processing CSV import moving? Show done, failed, and remaining rows.",
+    "expectedCalls": [
+      {
+        "tool": "get_import_status",
+        "args": {
+          "pendingOnly": true
+        },
+        "widget": "ui://stockroom/dashboard.html"
+      }
+    ],
+    "manualCheck": "Check that an earlier pending import is selected even if a newer import has finished."
+  },
+  {
+    "id": 15,
+    "intent": "report-status",
+    "prompt": "Is the May 2026 sales report ready? Show me the published report if it’s available.",
+    "expectedCalls": [
+      {
+        "tool": "get_report_status",
+        "args": {
+          "month": "2026-05"
+        },
+        "widget": "ui://stockroom/task-status.html"
+      }
+    ],
+    "manualCheck": "Check the exact monthly run and published report totals."
+  },
+  {
+    "id": 16,
+    "intent": "report-status",
+    "prompt": "Check the status of the June 2026 sales report. I just want to see where it’s up to.",
+    "expectedCalls": [
+      {
+        "tool": "get_report_status",
+        "args": {
+          "month": "2026-06"
+        },
+        "widget": "ui://stockroom/task-status.html"
+      }
+    ],
+    "manualCheck": "As a member, check that the waiting report shows progress without unpublished totals. The prompt starts or approves nothing."
+  },
+  {
+    "id": 17,
+    "intent": "sales-events",
+    "prompt": "What happened after we hit our May 2026 sales target? Show the recent event timeline and the May 1–31 sales total for context.",
+    "expectedCalls": [
+      {
+        "tool": "list_recent_events",
+        "args": {},
+        "widget": "ui://stockroom/dashboard.html"
+      },
+      {
+        "tool": "get_sales_summary",
+        "args": {
+          "groupBy": "month",
+          "startDate": "2026-05-01",
+          "endDate": "2026-05-31"
+        },
+        "widget": "ui://stockroom/sales-chart.html"
+      }
+    ],
+    "manualCheck": "Check that follow-on events are chronologically later. The answer does not infer that crossing the target caused them."
+  },
+  {
+    "id": 18,
+    "intent": "sales-events",
+    "prompt": "Show the five most recent sales-target crossings and when they happened. Show the recorded revenue and threshold for the latest crossing.",
+    "expectedCalls": [
+      {
+        "tool": "list_recent_events",
+        "args": {
+          "limit": 5,
+          "eventName": "sales.threshold_reached"
+        },
+        "widget": "ui://stockroom/dashboard.html"
+      }
+    ],
+    "manualCheck": "Check the event filter and capped list, plus the recorded revenue and threshold for the latest crossing."
+  },
+  {
+    "id": 19,
+    "intent": "policy-review",
+    "prompt": "Review May 1–31, 2026 sales and the matching order records. Pull the relevant return policy and flag any exceptions the evidence supports.",
+    "expectedCalls": [
+      {
+        "tool": "get_sales_summary",
+        "args": {
+          "groupBy": "month",
+          "startDate": "2026-05-01",
+          "endDate": "2026-05-31"
+        },
+        "widget": "ui://stockroom/sales-chart.html"
+      },
+      {
+        "tool": "list_orders",
+        "args": {
+          "startDate": "2026-05-01",
+          "endDate": "2026-05-31"
+        },
+        "widget": "ui://stockroom/orders-table.html"
+      },
+      {
+        "tool": "search_sales_policy",
+        "args": {},
+        "widget": "ui://stockroom/dashboard.html",
+        "argumentContains": {
+          "question": "return"
+        }
+      }
+    ],
+    "manualCheck": "Check three tool calls, cited document and line, and an explicit unknown when return facts are absent."
+  },
+  {
+    "id": 20,
+    "intent": "policy-review",
+    "prompt": "For pending orders in April 2026, show April 1–30 order records and our returns rules. Can you establish a return exception?",
+    "expectedCalls": [
+      {
+        "tool": "list_orders",
+        "args": {
+          "startDate": "2026-04-01",
+          "endDate": "2026-04-30",
+          "status": "pending"
+        },
+        "widget": "ui://stockroom/orders-table.html"
+      },
+      {
+        "tool": "search_sales_policy",
+        "args": {},
+        "widget": "ui://stockroom/dashboard.html",
+        "argumentContains": {
+          "question": "return"
+        }
+      }
+    ],
+    "manualCheck": "Check cited rules and an explicit inability to assess when dates, condition, or approval evidence is missing."
+  }
+]
