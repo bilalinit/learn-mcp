@@ -1,4 +1,5 @@
-https://learn-mcp-step-20-staging.bilalsaeedwork4.workers.dev/mcp
+Live server: https://learn-mcp-step-20.bilalsaeedwork4.workers.dev/mcp
+Staging server: https://learn-mcp-step-20-staging.bilalsaeedwork4.workers.dev/mcp
 
 **Done when** I can see how much my company has used, hit a limit in one chat and see the same limit in the other. After upgrading, I can run the report that was blocked.
 
@@ -26,7 +27,7 @@ The automated tests also covered non-admin upgrades, company isolation, duplicat
 
 ## How to Run
 
-- **In Claude or ChatGPT**, add the staging URL above as a custom MCP connector and sign in. Ask “Show me my plan and how many reports I have left.” A new workspace starts on Free.
+- **In Claude or ChatGPT**, add the live server URL above as a custom MCP connector and sign in. Ask “Show me my plan and how many reports I have left.” A new workspace starts on Free.
 - **Locally**, use Node 24 and run `npm ci` in `step-20-billing-and-distribution/`. Copy `.dev.vars.example` to `.dev.vars` and `.env.example` to `.env`. Follow [DATABASE-SETUP.md](DATABASE-SETUP.md) to set up both local databases and the test credentials. Run `npm run dev` and connect to `http://localhost:8787/mcp`.
 - **For local checks**, run `npm run typecheck`, `npm run check:architecture` and `npm run test:pure`.
 
