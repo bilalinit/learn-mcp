@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "threshold": 0.56,
+  "policyQuestions": [
+    {
+      "id": "alpha-1",
+      "company": "alpha",
+      "orgId": "org_demo_stockroom",
+      "tier": "shared",
+      "question": "Can I give a 15% discount to a new customer?",
+      "expected": {
+        "type": "cite",
+        "documentId": "discounts.md",
+        "line": 1
+      }
+    },
+    {
+      "id": "alpha-2",
+      "company": "alpha",
+      "orgId": "org_demo_stockroom",
+      "tier": "shared",
+      "question": "Do bulk pallet orders of 20 cases get a volume rebate?",
+      "expected": {
+        "type": "cite",
+        "documentId": "discounts.md",
+        "line": 2
+      }
+    },
+    {
+      "id": "alpha-3",
+      "company": "alpha",
+      "orgId": "org_demo_stockroom",
+      "tier": "shared",
+      "question": "What is our returns rule for opened items?",
+      "expected": {
+        "type": "cite",
+        "documentId": "returns.md",
+        "line": 2
+      }
+    },
+    {
+      "id": "alpha-4",
+      "company": "alpha",
+      "orgId": "org_demo_stockroom",
+      "tier": "shared",
+      "question": "Can a cold-chain thermal box be returned if the seal is broken?",
+      "expected": {
+        "type": "cite",
+        "documentId": "returns.md",
+        "line": 3
+      }
+    },
+    {
+      "id": "alpha-5",
+      "company": "alpha",
+      "orgId": "org_demo_stockroom",
+      "tier": "shared",
+      "question": "What payment terms and credit limit do approved wholesale buyers start with?",
+      "expected": {
+        "type": "cite",
+        "documentId": "credit-terms.md",
+        "line": 1
+      }
+    },
+    {
+      "id": "alpha-6",
+      "company": "alpha",
+      "orgId": "org_demo_stockroom",
+      "tier": "shared",
+      "question": "What is the company policy for employee parental leave?",
+      "expected": {
+        "type": "abstain"
+      }
+    },
+    {
+      "id": "beta-1",
+      "company": "beta",
+      "orgId": "org_eval_beta",
+      "tier": "enterprise",
+      "question": "What is the maximum discount cap for a new customer opening order?",
+      "expected": {
+        "type": "cite",
+        "documentId": "discounts.md",
+        "line": 1
+      }
+    },
+    {
+      "id": "beta-2",
+      "company": "beta",
+      "orgId": "org_eval_beta",
+      "tier": "enterprise",
+      "question": "Can promotional bundles be combined with contract discounts?",
+      "expected": {
+        "type": "cite",
+        "documentId": "discounts.md",
+        "line": 3
+      }
+    },
+    {
+      "id": "beta-3",
+      "company": "beta",
+      "orgId": "org_eval_beta",
+      "tier": "enterprise",
+      "question": "How many days do customers have to return opened items?",
+      "expected": {
+        "type": "cite",
+        "documentId": "returns.md",
+        "line": 2
+      }
+    },
+    {
+      "id": "beta-4",
+      "company": "beta",
+      "orgId": "org_eval_beta",
+      "tier": "enterprise",
+      "question": "What are the Net payment terms and rolling credit limit for enterprise accounts?",
+      "expected": {
+        "type": "cite",
+        "documentId": "credit-terms.md",
+        "line": 1
+      }
+    },
+    {
+      "id": "beta-5",
+      "company": "beta",
+      "orgId": "org_eval_beta",
+      "tier": "enterprise",
+      "question": "What happens if a late enterprise balance goes past Net 30?",
+      "expected": {
+        "type": "cite",
+        "documentId": "credit-terms.md",
+        "line": 2
+      }
+    },
+    {
+      "id": "beta-6",
+      "company": "beta",
+      "orgId": "org_eval_beta",
+      "tier": "enterprise",
+      "question": "How do staff claim meal reimbursement during business travel?",
+      "expected": {
+        "type": "abstain"
+      }
+    }
+  ],
+  "productCodeQueries": [
+    {
+      "id": "sku-1",
+      "query": "SKU-104",
+      "expectedSku": "SKU-104"
+    },
+    {
+      "id": "sku-2",
+      "query": "Need pricing and details for SKU-109",
+      "expectedSku": "SKU-109"
+    },
+    {
+      "id": "sku-3",
+      "query": "Check cold box availability for SKU-999",
+      "expectedSku": "SKU-999"
+    }
+  ]
+}

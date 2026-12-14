@@ -1,0 +1,86 @@
+.billing {
+  container-type: inline-size;
+  --accent: light-dark(#375bc6, #98b5ff);
+  --alert: light-dark(#af421c, #ffae86);
+  --line: color-mix(in srgb, var(--sr-ink) 14%, transparent);
+  background: color-mix(in srgb, var(--sr-ink) 2%, var(--sr-bg));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  gap: 14px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.billing :is(h2,h3,p,dl,dd) { margin: 0 }
+.billing :is(.pair,.brand,.identity,.plan,h3,.actions,button) {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+}
+.billing .pair { justify-content: space-between }
+.billing header > .pair { flex-wrap: nowrap }
+.billing .brand { font-weight: 650; letter-spacing: -.25px }
+.billing .brand svg { color: var(--accent); width: 19px; height: 19px }
+.billing :is(h2,h3,p,small,dt,.metric,article .pair,.cycle .pair span,.plan span) {
+  color: var(--sr-ink-muted); font-size: 13px; font-weight: 400;
+}
+.billing .identity { gap: 2px 12px; min-width: 0 }
+.billing .plan { margin-top: 8px; gap: 9px; text-transform: capitalize }
+.billing .plan strong {
+  font-weight: 600; font-size: 13px; color: var(--accent);
+  background: color-mix(in srgb,var(--accent) 11%,transparent);
+  padding: 2px 9px; border-radius: 7px;
+}
+.billing .plan b { margin-left: auto; font-weight: 600; text-transform: none }
+.billing .usage-grid {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
+  border-block: 1px solid var(--line); padding-block: 15px;
+}
+.billing article { display: grid; gap: 6px; align-content: start; padding-inline: 18px }
+.billing article + article { border-left: 1px solid var(--line) }
+.billing article:first-child { padding-left: 0 }
+.billing article:last-child { padding-right: 0 }
+.billing h3 { color: inherit; font-weight: 550 }
+.billing h3 span { display: flex; color: var(--sr-ink-muted) }
+.billing .metric b { color: var(--sr-ink); font-weight: 620; font-size: 23px; letter-spacing: -.7px }
+.billing .track { background: var(--line); height: 7px; display: flex; border-radius: 5px; overflow: hidden }
+.billing .track i { background: var(--accent) }
+
+.billing article strong { font-weight: 500 }
+.billing :is(.full,.near) .track i { background: var(--alert) }
+.billing article [role=status] { color: var(--alert); font-size: 13px; font-weight: 600 }
+.billing dl { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 6px }
+.billing dl div { flex: 1 1 208px }
+.billing dd { font-size: 13px; font-weight: 500 }
+.billing .cycle p { margin-top: 6px }
+.billing button {
+  cursor: pointer; font: inherit; font-size: 13px; font-weight: 550;
+  min-height: 36px; color: inherit; padding: 6px 11px;
+  background: var(--sr-bg); border: 1px solid var(--line);
+  border-radius: 9px; justify-content: center;
+}
+.billing header button { background: transparent; border-color: transparent; flex: none; color: var(--sr-ink-muted); padding: 4px 6px }
+.billing .actions button:first-child { color: var(--accent) }
+.billing button:enabled:hover { background: color-mix(in srgb,var(--accent) 9%,transparent) }
+.billing button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.billing button:disabled { cursor: not-allowed; opacity: .6 }
+.billing article .track .held { background: repeating-linear-gradient(120deg,var(--sr-ink) 0 3px,var(--sr-bg) 3px 5px) }
+.billing > p:empty { position: absolute }
+.billing .actions:empty { display: none }
+@media (prefers-reduced-motion:no-preference) {
+  .billing button { transition: background-color .15s }
+}
+@container (max-width:600px) {
+  .billing .usage-grid { grid-template-columns: 1fr; padding-block: 2px }
+  .billing article { grid-template-columns: 1fr auto; padding: 10px 0; gap: 5px }
+  .billing article + article { border-left: 0; border-top: 1px solid var(--line) }
+  .billing article :is(.track,.pair) { grid-column: 1/-1 }
+  .billing .metric { align-self: center; text-align: right }
+  .billing .metric b { font-size: 17px }
+  .billing .actions button { flex: 1 1 auto }
+  .billing dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px }
+}
+@container (max-width:265px) {
+  .billing header > .pair { flex-wrap: wrap }
+  .billing article { grid-template-columns: 1fr }
+  .billing .metric { text-align: left }
+}

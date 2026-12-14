@@ -1,0 +1,4 @@
+customer_id,product_id,quantity,order_date,status
+cust_faisalabad_cash,prod_sku_101,0,2026-12-01,pending
+cust_faisalabad_cash,prod_sku_101,1,2026-02-30,pending
+cust_faisalabad_cash,prod_sku_101,1,2026-12-01,unknown

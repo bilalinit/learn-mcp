@@ -1,0 +1,44 @@
+# Windows database files live under %LOCALAPPDATA%/Stockroom/learn-mcp-step-20 on private NTFS.
+# Copy this file to .dev.vars for local `npm run dev` in Step 20 (never commit .dev.vars).
+# Keep Neon owner and role-management credentials in the separate files below.
+# Generate a strong secret (32+ chars) with: npx auth secret
+# The public BETTER_AUTH_URL binding is set per mode in cloudflare.config.ts.
+BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters-for-local-dev
+# HMAC key (32+ bytes) that seals elicitation `requestState` confirmations in Step 20.
+# Configure REQUEST_STATE_SECRET as a Worker secret when deploying.
+REQUEST_STATE_SECRET=replace-with-at-least-32-random-characters-for-local-dev
+
+# CLI scripts (npm run db:migrate, npm run db:migrate:all, and npm run db:seed against dev)
+# read owner credentials from a separate git-ignored `.dev.vars.db` file (never `.dev.vars`):
+# DATABASE_URL=postgresql://neondb_owner:PASSWORD@127.0.0.1:5432/step20_dev
+# ENTERPRISE_DATABASE_URL=postgresql://neondb_owner:PASSWORD@127.0.0.1:5432/step20_dev_enterprise
+# STEP20_DATABASE_URL=postgresql://neondb_owner:PASSWORD@ep-proud-scene-amukhs1l.c-5.us-east-1.aws.neon.tech/neondb?sslmode=verify-full
+# STEP20_ENTERPRISE_DATABASE_URL=postgresql://neondb_owner:PASSWORD@ep-proud-scene-amukhs1l.c-5.us-east-1.aws.neon.tech/neondb_enterprise?sslmode=verify-full
+# STAGING_DATABASE_URL=postgresql://neondb_owner:PASSWORD@ep-soft-term-amu6roxr.c-5.us-east-1.aws.neon.tech/neondb?sslmode=verify-full
+# STAGING_ENTERPRISE_DATABASE_URL=postgresql://neondb_owner:PASSWORD@ep-soft-term-amu6roxr.c-5.us-east-1.aws.neon.tech/neondb_enterprise?sslmode=verify-full
+# Branch setup only, see DATABASE-SETUP.md. Migration runs never change passwords.
+# Supply STEP20_NEW_CONNECTOR_PASSWORD and (test only) STEP20_TEST_BRANCH_OWNER_URL
+# through the provisioning process environment, never in Worker bindings.
+
+# Vitest (`npm test` against your dedicated Neon test branch) reads these from a
+# separate git-ignored `.dev.vars.test` file (never point tests at dev or production):
+# TEST_DATABASE_URL=postgresql://step20_test_owner:PASSWORD@ep-quiet-credit-ambk0uz2.c-5.us-east-1.aws.neon.tech/step20_test_shared?sslmode=verify-full
+# TEST_ENTERPRISE_DATABASE_URL=postgresql://step20_test_owner:PASSWORD@ep-quiet-credit-ambk0uz2.c-5.us-east-1.aws.neon.tech/step20_test_enterprise?sslmode=verify-full
+# TEST_HYPERDRIVE_DATABASE_URL=postgresql://stockroom_connector:PASSWORD@ep-quiet-credit-ambk0uz2.c-5.us-east-1.aws.neon.tech/step20_test_shared?sslmode=verify-full
+# TEST_HYPERDRIVE_ENTERPRISE_DATABASE_URL=postgresql://stockroom_connector:PASSWORD@ep-quiet-credit-ambk0uz2.c-5.us-east-1.aws.neon.tech/step20_test_enterprise?sslmode=verify-full
+
+
+# CLI embedding & retrieval eval scripts (`npm run embed`, `npm run eval:retrieval`)
+# read Workers AI credentials from a separate git-ignored `.dev.vars.ai` file
+# (never name it CLOUDFLARE_API_TOKEN, because cf uses that for account operations):
+# CLOUDFLARE_ACCOUNT_ID=your-cloudflare-account-id
+# WORKERS_AI_API_TOKEN=replace-with-workers-ai-api-token
+# USE_TEST_EMBEDDER=1
+
+# Optional settings for live link checks or the paid API eval. Manual evals
+# use evals/prompts.json and evals/results.md without API credentials.
+# ANTHROPIC_API_KEY=
+# EVAL_MODEL=
+# EVAL_MCP_URL=https://learn-mcp-step-20-staging.bilalsaeedwork4.workers.dev/mcp
+# EVAL_MCP_TOKEN=
+# PRODUCTION_MCP_URL=https://learn-mcp-step-20.bilalsaeedwork4.workers.dev/mcp
