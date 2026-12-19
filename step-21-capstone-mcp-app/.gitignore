@@ -1,0 +1,13 @@
+# Generated single-file widget HTML constants (rebuilt by npm run build:widgets)
+src/widgets/bundles.generated.ts
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+.cloudflare/
+node_modules/
+hyperdrive*.json
+dist/

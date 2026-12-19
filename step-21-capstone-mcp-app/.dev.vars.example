@@ -1,0 +1,15 @@
+# Copy this file to .dev.vars for local `npm run dev` in Step 21 (never commit .dev.vars).
+# Keep Neon owner credentials in `.dev.vars.db` and test credentials in `.dev.vars.test`.
+# Generate a strong secret (32+ chars) with: npx auth secret
+# The public BETTER_AUTH_URL binding is set per mode in cloudflare.config.ts.
+BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters-for-local-dev
+REQUEST_STATE_SECRET=replace-with-at-least-32-random-characters-for-local-dev
+
+# CLI migration scripts read owner credentials from `.dev.vars.db`:
+# DATABASE_URL=postgresql://neondb_owner:PASSWORD@127.0.0.1:5432/step21_dev
+# STAGING_DATABASE_URL=postgresql://neondb_owner:PASSWORD@ep-fancy-unit-avvmyhxp.c-11.us-east-1.aws.neon.tech/neondb?sslmode=verify-full
+# STEP21_DATABASE_URL=postgresql://neondb_owner:PASSWORD@ep-frosty-waterfall-avwfv1wr.c-11.us-east-1.aws.neon.tech/neondb?sslmode=verify-full
+
+# Vitest (`npm test` against dedicated Neon test branch `step-21-test`) reads `.dev.vars.test`:
+# TEST_DATABASE_URL=postgresql://neondb_owner:PASSWORD@ep-floral-sun-avg6pe0w.c-11.us-east-1.aws.neon.tech/neondb?sslmode=verify-full
+# TEST_HYPERDRIVE_DATABASE_URL=postgresql://stockroom_connector:PASSWORD@ep-floral-sun-avg6pe0w.c-11.us-east-1.aws.neon.tech/neondb?sslmode=verify-full

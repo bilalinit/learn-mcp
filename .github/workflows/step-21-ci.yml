@@ -1,0 +1,169 @@
+name: Step 21 Inventory
+on:
+  push:
+    branches: [main]
+    paths: ['step-21-capstone-mcp-app/**', '.github/workflows/step-21-ci.yml']
+  pull_request:
+    paths: ['step-21-capstone-mcp-app/**', '.github/workflows/step-21-ci.yml']
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Protected target
+        required: true
+        type: choice
+        options: [test, staging, production]
+      release_sha:
+        description: Reviewed full main SHA
+        required: true
+        type: string
+      staging_run_id:
+        description: Successful first-attempt staging run (production only)
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'step-21-release' || format('step-21-validation-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+defaults:
+  run:
+    shell: bash
+    working-directory: step-21-capstone-mcp-app
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.0'
+          package-manager-cache: false
+      - run: npm ci
+      - name: Local checks
+        run: |
+          set -euo pipefail
+          npm run typecheck
+          npm run check:architecture
+          node_modules/.bin/tsc --noUnusedLocals --noUnusedParameters
+          node_modules/.bin/tsc -p widgets/tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters
+          node --test test/release.checks.mjs
+          npm run test:pure
+          npm run test:baseline
+          node_modules/.bin/vitest run test/security-unit.test.ts test/stage2b-mcp-contracts-unit.test.ts
+          node_modules/.bin/vitest run --config vitest.do-unit.config.ts
+      - name: Compile and dry-run both targets
+        run: |
+          set -euo pipefail
+          for mode in staging production; do
+            npm run "build:$mode"
+            node_modules/.bin/cf deploy --prebuilt --dry-run --mode "$mode"
+          done
+  gate:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.0'
+          package-manager-cache: false
+      - name: Validate reviewed revision and evidence
+        env:
+          SHA: ${{ inputs.release_sha }}
+          RUN: ${{ inputs.staging_run_id }}
+          MODE: ${{ inputs.target }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-gate.mjs
+  integration:
+    needs: [gate, quality]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: step-21-test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.0'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build:widgets
+      - name: Guarded test branch and local OAuth
+        env:
+          TEST_DATABASE_URL: ${{ secrets.TEST_DATABASE_URL }}
+          TEST_HYPERDRIVE_DATABASE_URL: ${{ secrets.TEST_HYPERDRIVE_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$TEST_DATABASE_URL" && test -n "$TEST_HYPERDRIVE_DATABASE_URL" || exit 1
+          npm run test:db
+          node_modules/.bin/vitest run test/read-handler.test.ts
+  publish:
+    name: publish-${{ inputs.target }}
+    needs: [gate, quality, integration]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && (inputs.target == 'staging' || inputs.target == 'production')
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    environment: step-21-${{ inputs.target }}
+    env:
+      MODE: ${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.0'
+          package-manager-cache: false
+      - name: Validate reviewed revision and evidence
+        env:
+          SHA: ${{ inputs.release_sha }}
+          RUN: ${{ inputs.staging_run_id }}
+          MODE: ${{ inputs.target }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-gate.mjs
+      - run: npm ci
+      - name: Rebuild selected target
+        run: |
+          set -euo pipefail
+          npm run "build:$MODE"
+          node_modules/.bin/cf deploy --prebuilt --dry-run --mode "$MODE"
+      - name: Check ${{ inputs.target }} preflight
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PREFLIGHT_SHA: ${{ vars.PREFLIGHT_SHA }}
+        run: node scripts/release-check.mjs before
+      - name: Publish ${{ inputs.target }}
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PREFLIGHT_SHA: ${{ vars.PREFLIGHT_SHA }}
+        run: |
+          set -euo pipefail
+          node scripts/release-check.mjs before
+          npm run "deploy:$MODE:prebuilt"
+      - name: Verify deployed bindings
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PREFLIGHT_SHA: ${{ vars.PREFLIGHT_SHA }}
+        run: node scripts/release-check.mjs after
+      - name: Public OAuth and unauthenticated MCP smoke
+        run: node scripts/release-check.mjs smoke
+      - if: failure()
+        working-directory: .
+        run: echo "::error::Halt promotion. Check active traffic and recovery references in Step 21 RELEASE.md before rollback or containment."
+
