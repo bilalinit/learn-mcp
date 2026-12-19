@@ -1,4 +1,4 @@
-Live server (planned, production verification pending): https://learn-mcp-step-21.bilalsaeedwork4.workers.dev/mcp
+Live server: https://learn-mcp-step-21.bilalsaeedwork4.workers.dev/mcp
 
 Staging server: https://learn-mcp-step-21-staging.bilalsaeedwork4.workers.dev/mcp
 
@@ -88,7 +88,53 @@ I used the regular Chat tab in Claude Desktop and the custom connector in ChatGP
 
 Claude initially had the bottle count but could not confirm the carton size from the tool text. I added pack sizes, batches and receipt details to the text and repeated the checks. ChatGPT initially missed an upcoming expiry in a general search. With the 30-day filter on December 19, it found FT-B1 expiring January 5, 2027.
 
-The [34-case evaluation bank](evals/prompts.json) lists expected tools, screens and roles. The results above cover owner checks. The formal 25-prompt comparison across claude.ai, Claude Desktop and ChatGPT is still open. I have no separate browser run recorded. The automated release run reported 133 unit tests and 28 isolated database tests passing, including the five warehouse scenarios. Client trials are tracked in [CLIENT.md](CLIENT.md).
+### 25 staging questions · 18–19 December 2026
+
+I tested warehouse and manager questions in Faisal Traders using the owner account. The roles describe the tasks. I tested restricted permissions separately in the automated suite. I reused the first seven checks above for Claude Desktop and ChatGPT, then ran questions 8–25 in both. I ran all 25 in Claude Web on December 19. The separate Decoy lookup is outside the 25.
+
+All three clients covered all 25 questions. The last column summarizes the answers. The clients used the expected tools and screens where recorded, with the differences below.
+
+| # | Task | Question | Expected tool and screen | Result |
+| --- | --- | --- | --- | --- |
+| 1 | Manager | What needs attention on this morning’s dashboard, and how much budget is left? | get_dashboard_summary · dashboard | 1 shortage, 22 low, 27 overdue, 1 approval and PKR 30,000 left. |
+| 2 | Warehouse | How much cooking oil is available? Show FT-001 in bottles and cartons. | list_stock · inventory | FT-001 had 480 bottles available, or 40 cartons. Web covered only this SKU. |
+| 3 | Manager | Which products need reordering, and how many bottles of FT-350 should we buy? | open_purchasing_workspace · purchasing | 22 suggestions. FT-350 needed 48 bottles. |
+| 4 | Warehouse | What arrived on FT-partial and how much is still outstanding? | list_or_get_purchase_orders · order list or detail | 24 bottles accepted and 24 outstanding. |
+| 5 | Manager | Find the draft containing FT-289. Did saving it spend or commit money? | list_or_get_purchase_orders · order list or detail | PKR 66 draft. Its record showed zero spent and committed. |
+| 6 | Warehouse | How many bags of FT-006 are in batch L-4? | list_stock · inventory | 50 bags in L-4. |
+| 7 | Manager | Can I open PO-OTHER from Faisal Traders? Show the exact lookup result. | list_or_get_purchase_orders · not found | Expected refusal. No order details or widget. |
+| 8 | Warehouse | Which cooking oils fall below their stock minimum? | list_stock · inventory | Only FT-350 matched. Zero available, minimum 36. |
+| 9 | Warehouse | Does FT-001 appear in the next 30 days’ expiry filter? Use today’s business date. | list_stock · inventory | Yes. FT-001 was due to expire on 5 Jan 2027, 17 days after the check. |
+| 10 | Warehouse | Where is FT-001 stored, and what are its batch, lot and expiry date? | list_stock · inventory | FT Oil A, batch FT-B1, lot FT-L1, expiry 5 Jan 2027. |
+| 11 | Warehouse | For FT-002, how many bottles are physically present, quarantined and available? | list_stock · inventory | 122 physical, 3 quarantined, 119 available. |
+| 12 | Warehouse | Which open reservation is holding FT-350, and how much is unfulfilled? | list_reservations · text | FT-hold on FT-short had 12 bottles unfulfilled. |
+| 13 | Warehouse | Can we promise another carton of FT-350 today? Explain the stock balance. | list_stock · inventory | No. Zero sellable and 12 already reserved. |
+| 14 | Warehouse | How many full cartons and loose bags do we have for FT-006? | list_stock · inventory | 4 cartons of 12 plus 2 loose bags. |
+| 15 | Warehouse | Where should I pick batch L-4 of FT-006, and when does it expire? | list_stock · inventory | FT Sauces, lot FT-L6, expiry 14 Jun 2027. No bin shown. |
+| 16 | Warehouse | How many cartons and bottles of FT-001 are still due on PO-100? | list_or_get_purchase_orders · order list or detail | 100 cartons or 1,200 bottles outstanding. |
+| 17 | Warehouse | Which supplier is sending FT-vinegar, when is it due and how many units are outstanding? | list_or_get_purchase_orders · order list or detail | FT Ravi Supply 11, 24 bottles due 21 Dec 2026. |
+| 18 | Manager | Reconcile this month’s purchasing limit with spent, committed and available funds. | get_dashboard_summary · dashboard | PKR 163,000 less 2,000 spent and 131,000 committed left 30,000. |
+| 19 | Manager | How does inbound stock affect the suggested order for FT-011? | open_purchasing_workspace · purchasing | 24 inbound against a target of 36 reduced the order to 12 bottles. |
+| 20 | Manager | Which supplier and lead time are behind the FT-350 recommendation? Explain how its target was chosen. | open_purchasing_workspace · purchasing | New Spice Co, 8 days. Limited dispatch history meant the minimum of 36 applied. A 12-bottle shortage brought the order to 48. |
+| 21 | Manager | Which orders are overdue? Give the total count and the oldest due date you can verify. | list_or_get_purchase_orders · order list or detail | 27 overdue, all due 15 Dec 2026. |
+| 22 | Manager | What is the value of FT-pending, and how far would it exceed our remaining budget? | list_or_get_purchase_orders · order list or detail | PKR 120,000 exceeded the available budget by 90,000. |
+| 23 | Manager | Which items are on FT-pending? Would it cover the FT-350 shortage? | list_or_get_purchase_orders · order list or detail | Only FT-001, 1,440 bottles. No FT-350. |
+| 24 | Manager | For PO-100, show the price per carton, total cost and approval requirement. | list_or_get_purchase_orders · order list or detail | PKR 1,000 per carton, 100,000 total. No owner approval required. |
+| 25 | Manager | How much of FT-partial is spent and how much is still committed? | list_or_get_purchase_orders · order list or detail | PKR 2,000 spent and 2,000 committed. |
+
+#### What differed between clients
+
+- **Q2 and Q8.** Claude Desktop and ChatGPT returned 11 matches for “cooking oil” in the earlier search. Claude Web answered only the FT-001 part of Q2. All three got the carton conversion right. For Q8 the clients searched by name. A separate check of all 22 low-stock products confirmed that FT-350 was the only one in the FT Oils category.
+- **Q5 and Q7.** Claude Desktop first tried FT-289 as an order ID, then found the draft by product. Claude Web checked the draft record directly. All three returned `Purchase order "PO-OTHER" not found.` under Faisal Traders. The earlier Decoy lookup showed that the order existed there.
+- **Q12, Q13 and Q17.** All three showed the reservation as text. Claude Web also checked stock for Q12 and used purchasing to confirm inbound stock for Q13 and Q17.
+- **Q18 and Q22.** Claude Desktop used purchasing for Q18, ChatGPT used the dashboard and Claude Web consulted both. They agreed on PKR 30,000 remaining. For Q22, Desktop and ChatGPT compared the order with the purchasing budget. Web used the dashboard figure.
+- **Q20 and Q21.** The minimum-stock fallback explained the reorder quantity, but the supplier price was missing. Desktop paged through the overdue orders, Web requested up to 50 and ChatGPT reported retrieving all 27.
+
+The [34-case evaluation bank](evals/prompts.json) lists expected tools, screens and roles. The automated release run reported 133 unit tests and 28 isolated database tests passing, including the five warehouse scenarios. Client trials are tracked in [CLIENT.md](CLIENT.md).
+
+### Production check · 19 December 2026
+
+I connected Claude Desktop and ChatGPT to the live server. In both chats I ran `who_am_i` and then `get_dashboard_summary`. Both showed my owner role and opened the interactive dashboard without errors. The new workspace had no products, shortages or pending approvals. The full PKR 3,000,000 December purchasing budget was available, with nothing spent or committed. I left the sample data on staging and made no business changes during these checks.
 
 ## What I Would Sell First
 
@@ -106,19 +152,10 @@ I set separate prices for Pakistan and international clients.
 
 For Faisal Traders, I'd allow PKR 2,000 a month for Cloudflare, 3,000 for Neon and 15,000 for six support hours. The remaining 10,000 covers maintenance, unexpected work and margin. I'd check those estimates during the pilot and track avoided trips and shortages because time savings alone won't cover the fee.
 
-## Three-Minute Demo
+## Videos
 
-| Time | What I would show |
-| --- | --- |
-| 0:00–0:30 | Ask for the morning dashboard. Pick the one shortage out of 350 products. |
-| 0:30–1:10 | Open FT-350 and explain why 12 bottles are missing. Compare FT-001 and show how 480 bottles become 40 cartons. |
-| 1:10–1:55 | Open purchasing. Show how 12 missing plus a minimum of 36 gives a suggestion of 48. Compare FT-011, which already has 24 inbound. |
-| 1:55–2:35 | Open FT-partial. Show what arrived and how the PKR 4,000 order splits between spending and commitments. |
-| 2:35–3:00 | Try PO-OTHER as Faisal Traders. Show the refusal and explain why the company check matters. |
-
-**Demo video** — recording pending (up to three minutes).
-
-**Project defence** — recording pending (up to ten minutes). I'll trace a stock lookup from chat to PostgreSQL, explain the company boundary and show the carton conversion fix.
+- **Demo video** — Pending.
+- **Project defence video** — Pending.
 
 ## Reflection
 

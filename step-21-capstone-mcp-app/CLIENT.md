@@ -73,11 +73,17 @@ The hosting figures are estimates for budgeting. I would check actual usage duri
 
 At an estimated PKR 312.50 per staff hour, saving 6–8 hours a week frees about PKR 8,119–10,825 of time per month. That still leaves PKR 19,175–21,881 of the monthly fee to justify, before setup. I would track avoided second trips, emergency purchases and spoiled goods separately. I wouldn't count the PKR 4,000 trip as a recurring saving. If the numbers don't justify continuing, narrow the scope or stop after the pilot.
 
-## Demo feedback
+## My feedback after trying the demo
+
+I liked having the shortage and the remaining budget on the same screen. It helped me see what needed attention before deciding what to order.
+
+I found the first version hard to read. The green background and crowded sections made it difficult to pick out the important numbers. I preferred the revised gray layout with the urgent items grouped together.
 
 The staging walkthrough confirmed that someone could save a PKR 66 draft without committing funds. During my own testing I also found that Claude could see the bottle count but could not confirm the carton size. I added the conversion to the text response and tested it again.
 
-**Client feedback is pending.** During the live demo, I would ask the participant to find the quantity they can promise, explain a reorder and identify who must approve it. Record where they hesitate, what they would change and whether they would continue at the proposed price.
+### Participant feedback
+
+I have not run the live trial with a client or classmate yet. During the live demo, I would ask the participant to find the quantity they can promise, explain a reorder and identify who must approve it. Record where they hesitate, what they would change and whether they would continue at the proposed price.
 
 ## Five checks for the live trial
 

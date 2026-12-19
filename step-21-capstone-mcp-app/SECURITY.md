@@ -16,7 +16,7 @@
 - **Webhook Delivery:** Per-subscriber live membership/role revalidation before initial delivery and every retry, SSRF/private-IP blocking, and HMAC-SHA256 signing over the exact projected body.
 
 ## 4. Hosted verification
-Staging deployment, bindings, public discovery and anonymous rejection were checked. Configuration alone cannot demonstrate a hosted approval, Queue delivery or scheduled execution. Keep these unverified until observed. Production remains gated.
+Staging deployment, bindings, public discovery and anonymous rejection were checked. Configuration alone cannot demonstrate a hosted approval, Queue delivery or scheduled execution. Keep these unverified until observed. Production was released on 19 December 2026. Public OAuth discovery and anonymous rejection passed. The signed-in owner saw one company, no products, no purchase orders, no reorder suggestions and the full PKR 3,000,000 budget. Looking up PO-OTHER returned “not found”. That order exists on staging, so this checks a missing record in production. The two-company isolation evidence comes from staging and the isolated database tests.
 
 ## Stage 2B.1 authorization
 

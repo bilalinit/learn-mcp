@@ -1,14 +1,20 @@
 # Step 21 release gates
 
-## Stage 5B production maintenance handover
+## Production release · 19 December 2026
 
-The business application has not been published to production. Account 4 serves only maintenance version eb1f5fcb-ebe4-4b09-aca6-ae9f478d2f5e at 100% on learn-mcp-step-21. The verified module always returns HTTP 503 with no-store. Workers.dev is enabled and previews are disabled. Its only bindings are WORKER_NAME, BETTER_AUTH_URL and the two independent runtime secrets BETTER_AUTH_SECRET and REQUEST_STATE_SECRET. Preserve these secrets. Do not repeat bootstrap or migrations.
+The [live MCP server](https://learn-mcp-step-21.bilalsaeedwork4.workers.dev/mcp) is running commit `d68a3e317eb1674539d9367d7957b058808b7dcc`. [Staging](https://github.com/bilalinit/learn-mcp/actions/runs/50420002430) and [production](https://github.com/bilalinit/learn-mcp/actions/runs/50423258035) passed all four jobs. Production required manual approval by the repository owner. Both temporary preflight variables were cleared.
 
-D1 and PostgreSQL both reached 0007. The private pre-change bookmark and Neon timestamp and WAL are time-limited and no restore drill was performed. Capture fresh recovery references before publication. The production queues were empty without consumers. The maintenance Worker has no data access, schedule, Workflow or Durable Objects. Application publication activates the typed bindings and triggers. Query redaction, logs and traces are enabled, invocation logs are disabled. Keep nested observability settings without adding a global switch.
+Cloudflare routed 100% of production traffic to version `90814556-93c6-453b-afde-7d83e805edd6`. The deployed modules matched the local build. The OAuth discovery checks passed, unauthenticated MCP requests returned 401, and both queue backlogs were empty. The binding checks covered D1, Hyperdrive, KV, Durable Objects, queues, the purchase order Workflow, rate limits and the daily 03:00 UTC schedule.
 
-For this solo release, bilalinit reviews the candidate before dispatch and approves production manually in GitHub Actions. All three environments accept only the main branch. This restricts deployment targets without changing branch protection. Verify the two deployment tokens, the reviewed commit SHA and successful staging run before production approval. Use the full SHA for each target preflight only after checking the associated evidence. Verify the active maintenance version again, then require a different single version after application publication. Verify all bindings and smoke checks before allowing business use.
+The operator reported that Claude Desktop and ChatGPT both returned the owner identity and rendered the empty dashboard. These read-only checks did not exercise production writes or cross-company access.
 
-If the first release fails, keep traffic contained. Recheck schema and Durable Object migration compatibility before any version rollback. Restoring a fetch handler alone cannot stop queue consumers, Workflows or schedules. Pause those independently under incident authority, preserve receipts and reconcile external effects before resuming. Prefer a reviewed forward repair if the old version is incompatible.
+### First deployment and recovery
+
+The first production upload stopped because the maintenance Worker had been published through the script API. The operator authorized a one-time CLI replacement of the same 503 handler. Maintenance version `49556369-71a9-47af-8d3e-d41c51810798` retained the two secret bindings and served no business traffic. The application then shipped through a fresh, protected workflow run. Keep conflict checks enabled for future releases.
+
+D1 and PostgreSQL were at migration 0007. Fresh recovery references were captured privately before release. They expire and no restore drill was performed. Before rollback, check schema and Durable Object compatibility. Returning to a maintenance handler alone cannot stop queue consumers, Workflows or schedules. Contain those separately under incident authorization, preserve receipts and reconcile external effects before resuming.
+
+The sections below record earlier checkpoints. Their deployment status describes the system at the time of each review.
 
 ## Historical Stage 5A release candidate
 
